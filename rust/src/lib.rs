@@ -1,0 +1,234 @@
+#![deny(unsafe_op_in_unsafe_fn)]
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::ffi::{CStr, CString};
+use std::fs::File;
+use std::io::{BufReader, Read};
+use std::os::raw::c_char;
+
+/// Free a C string previously returned by this library.
+///
+/// # Safety
+/// `ptr` must be null or a pointer returned by one of the `mcid_*` functions.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mcid_free_string(ptr: *mut c_char) {
+    if !ptr.is_null() {
+        unsafe {
+            let _ = CString::from_raw(ptr);
+        }
+    }
+}
+
+fn cstr_to_string(ptr: *const c_char) -> Option<String> {
+    if ptr.is_null() {
+        return None;
+    }
+    let s = unsafe { CStr::from_ptr(ptr) }.to_str().ok()?;
+    Some(s.to_owned())
+}
+
+fn into_c_string(s: String) -> *mut c_char {
+    CString::new(s).unwrap_or_default().into_raw()
+}
+
+/// Core version string for diagnostics.
+#[unsafe(no_mangle)]
+pub extern "C" fn mcid_core_version() -> *mut c_char {
+    into_c_string("1.0.0-rust".to_owned())
+}
+
+/// Compute lowercase hex SHA-256 of a local file using buffered streaming I/O.
+/// Returns empty string on error.
+#[unsafe(no_mangle)]
+pub extern "C" fn mcid_sha256_file(path_ptr: *const c_char) -> *mut c_char {
+    let Some(path) = cstr_to_string(path_ptr) else {
+        return into_c_string(String::new());
+    };
+    let hash = compute_sha256_file(&path).unwrap_or_default();
+    into_c_string(hash)
+}
+
+pub fn compute_sha256_file(path: &str) -> std::io::Result<String> {
+    let file = File::open(path)?;
+    let mut reader = BufReader::with_capacity(64 * 1024, file);
+    let mut hasher = Sha256::new();
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let count = reader.read(&mut buffer)?;
+        if count == 0 {
+            break;
+        }
+        hasher.update(&buffer[..count]);
+    }
+    Ok(hex::encode(hasher.finalize()))
+}
+
+/// Validate an external URL strictly. Allows only http:// or https:// with a non-empty host.
+/// Returns sanitized URL string, or empty string if rejected.
+#[unsafe(no_mangle)]
+pub extern "C" fn mcid_validate_url(url_ptr: *const c_char) -> *mut c_char {
+    let Some(raw) = cstr_to_string(url_ptr) else {
+        return into_c_string(String::new());
+    };
+    into_c_string(validate_url(&raw).unwrap_or_default())
+}
+
+pub fn validate_url(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > 2048 {
+        return None;
+    }
+    // Reject control chars or whitespace inside URL
+    if trimmed.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return None;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    let rest = if let Some(r) = lower.strip_prefix("https://") {
+        r
+    } else if let Some(r) = lower.strip_prefix("http://") {
+        r
+    } else {
+        return None;
+    };
+    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if host.is_empty() || !host.contains('.') || host.starts_with('.') || host.ends_with('.') {
+        return None;
+    }
+    Some(trimmed.to_owned())
+}
+
+#[derive(Deserialize)]
+struct RawItem {
+    id: serde_json::Value,
+    #[serde(default)]
+    judul: String,
+    #[serde(default)]
+    kategori: String,
+    #[serde(default)]
+    desk: String,
+    #[serde(default)]
+    downloads: u64,
+    #[serde(default)]
+    featured: bool,
+    #[serde(default)]
+    tags: Vec<String>,
+}
+
+#[derive(Serialize)]
+struct RankedId {
+    id: String,
+    score: u32,
+}
+
+/// Filter and rank catalog items by query, category, and popularity/featured flags.
+/// Returns JSON array of matched item IDs in ranked order.
+#[unsafe(no_mangle)]
+pub extern "C" fn mcid_rank_items(
+    items_json_ptr: *const c_char,
+    query_ptr: *const c_char,
+    category_ptr: *const c_char,
+) -> *mut c_char {
+    let items_json = cstr_to_string(items_json_ptr).unwrap_or_default();
+    let query = cstr_to_string(query_ptr).unwrap_or_default();
+    let category = cstr_to_string(category_ptr).unwrap_or_default();
+    let ids = rank_items(&items_json, &query, &category);
+    let out = serde_json::to_string(&ids).unwrap_or_else(|_| "[]".to_owned());
+    into_c_string(out)
+}
+
+pub fn rank_items(items_json: &str, query: &str, category: &str) -> Vec<String> {
+    let Ok(items) = serde_json::from_str::<Vec<RawItem>>(items_json) else {
+        return Vec::new();
+    };
+    let q = query.trim().to_lowercase();
+    let cat = category.trim().to_lowercase();
+    let tokens: Vec<&str> = if q.is_empty() {
+        Vec::new()
+    } else {
+        q.split_whitespace().collect()
+    };
+
+    let mut ranked: Vec<RankedId> = Vec::new();
+    for item in items {
+        if !cat.is_empty() && cat != "semua" && item.kategori.to_lowercase() != cat {
+            continue;
+        }
+        let title_l = item.judul.to_lowercase();
+        let desk_l = item.desk.to_lowercase();
+        let tags_l: Vec<String> = item.tags.iter().map(|t| t.to_lowercase()).collect();
+
+        let mut score: u32 = if item.featured { 25 } else { 0 };
+        score = score.saturating_add((item.downloads.min(500) / 10) as u32);
+
+        if !tokens.is_empty() {
+            let mut matched_all = true;
+            for tok in &tokens {
+                let mut tok_hit = false;
+                if title_l == q {
+                    score = score.saturating_add(120);
+                    tok_hit = true;
+                } else if title_l.starts_with(tok) {
+                    score = score.saturating_add(60);
+                    tok_hit = true;
+                } else if title_l.contains(tok) {
+                    score = score.saturating_add(40);
+                    tok_hit = true;
+                }
+                if tags_l.iter().any(|t| t.contains(tok)) {
+                    score = score.saturating_add(25);
+                    tok_hit = true;
+                }
+                if desk_l.contains(tok) {
+                    score = score.saturating_add(10);
+                    tok_hit = true;
+                }
+                if !tok_hit {
+                    matched_all = false;
+                    break;
+                }
+            }
+            if !matched_all {
+                continue;
+            }
+        }
+
+        let id_str = match item.id {
+            serde_json::Value::String(s) => s,
+            other => other.to_string(),
+        };
+        ranked.push(RankedId { id: id_str, score });
+    }
+
+    ranked.sort_by(|a, b| b.score.cmp(&a.score).then_with(|| a.id.cmp(&b.id)));
+    ranked.into_iter().map(|r| r.id).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_validate_url_security() {
+        assert!(validate_url("https://hub.mcid.web.id/download").is_some());
+        assert!(validate_url("http://example.com/file.mcaddon").is_some());
+        assert!(validate_url("javascript:alert(1)").is_none());
+        assert!(validate_url("file:///etc/passwd").is_none());
+        assert!(validate_url("intent://scan/#Intent;end").is_none());
+        assert!(validate_url("https://bad host.com").is_none());
+        assert!(validate_url("https://localhost").is_none());
+    }
+
+    #[test]
+    fn test_rank_items() {
+        let data = r#"[
+            {"id":"1","judul":"Shader Ultra","kategori":"Texture Pack","desk":"HD","downloads":100,"featured":false,"tags":["hd"]},
+            {"id":"2","judul":"Addon Naga","kategori":"Addon","desk":"Boss naga keren","downloads":300,"featured":true,"tags":["naga","dragon"]},
+            {"id":"3","judul":"Map Kota","kategori":"Map","desk":"Kota modern","downloads":50,"featured":false,"tags":["city"]}
+        ]"#;
+        let ids = rank_items(data, "naga", "Semua");
+        assert_eq!(ids, vec!["2".to_owned()]);
+        let all_addon = rank_items(data, "", "Addon");
+        assert_eq!(all_addon, vec!["2".to_owned()]);
+    }
+}
