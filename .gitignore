@@ -1,0 +1,17 @@
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+.idea/
+*.iml
+.vscode/
+*.log
+*.apk
+*.aab
+*.keystore
+*.jks
+key.properties
+local.properties
+rust/target/
+android/app/src/main/jniLibs/

@@ -1,0 +1,159 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../core/config.dart';
+import '../core/rust_bridge.dart';
+import '../models/models.dart';
+import '../state/providers.dart';
+import '../widgets/item_card.dart';
+import 'item_detail_screen.dart';
+
+class ExploreScreen extends ConsumerStatefulWidget {
+  const ExploreScreen({super.key});
+
+  @override
+  ConsumerState<ExploreScreen> createState() => _ExploreScreenState();
+}
+
+class _ExploreScreenState extends ConsumerState<ExploreScreen> {
+  final _controller = TextEditingController();
+  String _query = '';
+  String _category = 'Semua';
+  bool _grid = true;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final itemsAsync = ref.watch(itemsProvider);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Jelajah'),
+        actions: [
+          IconButton(
+            onPressed: () => setState(() => _grid = !_grid),
+            icon: Icon(_grid ? Icons.view_list_rounded : Icons.grid_view_rounded),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+            child: TextField(
+              controller: _controller,
+              onChanged: (v) => setState(() => _query = v),
+              decoration: InputDecoration(
+                hintText: 'Cari addon, map, shader... (Rust search)',
+                prefixIcon: const Icon(Icons.search_rounded),
+                suffixIcon: _query.isNotEmpty
+                    ? IconButton(
+                        onPressed: () {
+                          _controller.clear();
+                          setState(() => _query = '');
+                        },
+                        icon: const Icon(Icons.close_rounded),
+                      )
+                    : null,
+              ),
+            ),
+          ),
+          SizedBox(
+            height: 38,
+            child: ListView.separated(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              scrollDirection: Axis.horizontal,
+              itemCount: AppConfig.categories.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (_, i) {
+                final cat = AppConfig.categories[i];
+                return FilterChip(
+                  label: Text(cat),
+                  selected: _category == cat,
+                  onSelected: (_) => setState(() => _category = cat),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 12),
+          Expanded(
+            child: itemsAsync.when(
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (_, _) => const Center(child: Text('Gagal memuat data katalog.')),
+              data: (items) {
+                final byId = {for (final it in items) it.id: it};
+                final rankedIds = RustCore.instance.rankItemIds(
+                  items.map((e) => e.raw).toList(),
+                  _query,
+                  _category,
+                );
+                final results = rankedIds.map((id) => byId[id]).whereType<McidItem>().toList();
+
+                if (results.isEmpty) {
+                  return Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.search_off_rounded, size: 44, color: cs.onSurfaceVariant),
+                        const SizedBox(height: 8),
+                        const Text('Tidak ada item yang cocok.'),
+                      ],
+                    ),
+                  );
+                }
+
+                if (_grid) {
+                  return GridView.builder(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 110),
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      mainAxisSpacing: 12,
+                      crossAxisSpacing: 12,
+                      childAspectRatio: 0.88,
+                    ),
+                    itemCount: results.length,
+                    itemBuilder: (_, i) {
+                      final it = results[i];
+                      return ItemCard(
+                        item: it,
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => ItemDetailScreen(item: it),
+                          ),
+                        ),
+                      );
+                    },
+                  );
+                }
+
+                return ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 110),
+                  itemCount: results.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  itemBuilder: (_, i) {
+                    final it = results[i];
+                    return ItemCard(
+                      item: it,
+                      compact: true,
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => ItemDetailScreen(item: it),
+                        ),
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

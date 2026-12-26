@@ -1,0 +1,22 @@
+[package]
+name = "mcid_core"
+version = "1.0.0"
+edition = "2024"
+description = "Native performance and security core for Mcid Hub Android app."
+
+[lib]
+name = "mcid_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+hex = "0.4"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
