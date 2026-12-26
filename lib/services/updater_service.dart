@@ -116,7 +116,7 @@ class UpdaterService {
     if (!updateDir.existsSync()) {
       updateDir.createSync(recursive: true);
     }
-    final apkFile = File('${updateDir.path}/${AppConfig.apkAssetName}');
+    final apkFile = File('${updateDir.path}/mcidhub-v${info.version}.apk');
     if (apkFile.existsSync()) {
       apkFile.deleteSync();
     }
