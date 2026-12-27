@@ -1,5 +1,10 @@
 package id.web.mcid.hub
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -12,6 +17,25 @@ import java.io.File
 
 class MainActivity : FlutterActivity() {
     private val channelName = "id.web.mcid.hub/updater"
+    private val notifChannelId = "mcidhub_updates"
+    private val notifId = 7001
+
+    private fun ensureNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (mgr.getNotificationChannel(notifChannelId) == null) {
+                val ch = NotificationChannel(
+                    notifChannelId,
+                    "Pembaruan Aplikasi",
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply {
+                    description = "Progres unduhan pembaruan Mcid Hub"
+                    setShowBadge(false)
+                }
+                mgr.createNotificationChannel(ch)
+            }
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -38,6 +62,54 @@ class MainActivity : FlutterActivity() {
                         }
                         result.success(true)
                     }
+                    "showUpdateNotification" -> {
+                        try {
+                            ensureNotificationChannel()
+                            val title = call.argument<String>("title") ?: "Mengunduh pembaruan"
+                            val body = call.argument<String>("body") ?: ""
+                            val progress = call.argument<Int>("progress") ?: 0
+                            val ongoing = call.argument<Boolean>("ongoing") ?: true
+
+                            val openIntent = Intent(this, MainActivity::class.java).apply {
+                                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                            }
+                            val pendingFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                            } else {
+                                PendingIntent.FLAG_UPDATE_CURRENT
+                            }
+                            val pending = PendingIntent.getActivity(this, 0, openIntent, pendingFlags)
+
+                            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                Notification.Builder(this, notifChannelId)
+                            } else {
+                                @Suppress("DEPRECATION")
+                                Notification.Builder(this)
+                            }
+                            builder
+                                .setSmallIcon(applicationInfo.icon)
+                                .setContentTitle(title)
+                                .setContentText(body)
+                                .setContentIntent(pending)
+                                .setOnlyAlertOnce(true)
+                                .setOngoing(ongoing)
+                                .setAutoCancel(!ongoing)
+                                .setProgress(100, progress.coerceIn(0, 100), progress <= 0 && ongoing)
+
+                            val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                            mgr.notify(notifId, builder.build())
+                            result.success(true)
+                        } catch (_: Exception) {
+                            result.success(false)
+                        }
+                    }
+                    "cancelUpdateNotification" -> {
+                        try {
+                            val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                            mgr.cancel(notifId)
+                        } catch (_: Exception) {}
+                        result.success(true)
+                    }
                     "installApk" -> {
                         val path = call.argument<String>("path")
                         if (path.isNullOrBlank()) {
@@ -60,7 +132,11 @@ class MainActivity : FlutterActivity() {
                                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 }
                                 startActivity(permIntent)
-                                result.error("PERMISSION_REQUIRED", "Izinkan instalasi dari sumber ini lalu tekan Install lagi.", null)
+                                result.error(
+                                    "PERMISSION_REQUIRED",
+                                    "Izinkan instalasi dari sumber ini, lalu kembali dan tekan Pasang Sekarang.",
+                                    null
+                                )
                                 return@setMethodCallHandler
                             }
 

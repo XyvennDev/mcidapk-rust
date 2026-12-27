@@ -35,7 +35,7 @@ fn into_c_string(s: String) -> *mut c_char {
 /// Core version string for diagnostics.
 #[unsafe(no_mangle)]
 pub extern "C" fn mcid_core_version() -> *mut c_char {
-    into_c_string("1.0.0-rust".to_owned())
+    into_c_string("1.1.0-rust".to_owned())
 }
 
 /// Compute lowercase hex SHA-256 of a local file using buffered streaming I/O.
@@ -204,6 +204,36 @@ pub fn rank_items(items_json: &str, query: &str, category: &str) -> Vec<String> 
     ranked.into_iter().map(|r| r.id).collect()
 }
 
+
+/// Clean GitHub release changelog markdown: normalizes CRLF and strips auto-generated footer links.
+#[unsafe(no_mangle)]
+pub extern "C" fn mcid_clean_changelog_md(md_ptr: *const c_char) -> *mut c_char {
+    let raw = cstr_to_string(md_ptr).unwrap_or_default();
+    into_c_string(clean_changelog_md(&raw))
+}
+
+pub fn clean_changelog_md(raw: &str) -> String {
+    let mut out = Vec::new();
+    for line in raw.replace("\r\n", "\n").replace('\r', "\n").lines() {
+        let trimmed = line.trim();
+        let lower = trimmed.to_ascii_lowercase();
+        if lower.starts_with("**full changelog**:") || lower.starts_with("full changelog:") {
+            continue;
+        }
+        if trimmed.starts_with("<!--") && trimmed.ends_with("-->") {
+            continue;
+        }
+        out.push(line.trim_end().to_owned());
+    }
+    while out.first().is_some_and(|l| l.trim().is_empty()) {
+        out.remove(0);
+    }
+    while out.last().is_some_and(|l| l.trim().is_empty()) {
+        out.pop();
+    }
+    out.join("\n")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -217,6 +247,15 @@ mod tests {
         assert!(validate_url("intent://scan/#Intent;end").is_none());
         assert!(validate_url("https://bad host.com").is_none());
         assert!(validate_url("https://localhost").is_none());
+    }
+
+
+    #[test]
+    fn test_clean_changelog_md() {
+        let raw = "\r\n## Yang Baru\r\n- Fix download\r\n**Full Changelog**: https://github.com/XyvennDev/mcidapk-rust/compare/v1.0.5...v1.0.6\r\n";
+        let cleaned = clean_changelog_md(raw);
+        assert!(cleaned.contains("## Yang Baru"));
+        assert!(!cleaned.contains("Full Changelog"));
     }
 
     #[test]

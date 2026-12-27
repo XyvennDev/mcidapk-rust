@@ -1,10 +1,14 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/config.dart';
+import '../models/models.dart';
 import '../state/providers.dart';
 import '../widgets/auth_sheet.dart';
+import '../widgets/modern_icons.dart';
 import '../widgets/skeletons.dart';
+import '../widgets/smart_image.dart';
 
 class CommunityScreen extends ConsumerStatefulWidget {
   const CommunityScreen({super.key});
@@ -17,6 +21,7 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
   int _tab = 0;
   final _msgCtrl = TextEditingController();
   bool _sending = false;
+  ChatMessage? _replyingTo;
 
   @override
   void dispose() {
@@ -44,8 +49,9 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
     if (text.isEmpty) return;
     setState(() => _sending = true);
     try {
-      await ref.read(apiClientProvider).sendMessage(text);
+      await ref.read(apiClientProvider).sendMessage(text, replyTo: _replyingTo);
       _msgCtrl.clear();
+      setState(() => _replyingTo = null);
       ref.invalidate(chatMessagesProvider);
     } catch (e) {
       if (!mounted) return;
@@ -59,6 +65,49 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
   Future<void> _openAuth() async {
     final ok = await showAuthSheet(context);
     if (ok == true) ref.invalidate(currentUserProvider);
+  }
+
+  void _showMessageActions(ChatMessage m) {
+    final me = ref.read(currentUserProvider).value;
+    showModalBottomSheet<void>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const ModernIcon(ModernIconName.reply, size: 20),
+                title: Text('Balas ${m.username}'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  if (me == null) {
+                    _openAuth();
+                    return;
+                  }
+                  setState(() => _replyingTo = m);
+                },
+              ),
+              ListTile(
+                leading: const ModernIcon(ModernIconName.copy, size: 20),
+                title: const Text('Salin Teks Pesan'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  Clipboard.setData(ClipboardData(text: m.teks));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Pesan disalin.')),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _openRequestSheet() async {
@@ -152,11 +201,30 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
     if (created == true) ref.invalidate(requestsProvider);
   }
 
+  Widget _buildAvatar(ChatMessage m, Color roleCol) {
+    if (m.avatar.isNotEmpty) {
+      return ClipOval(
+        child: SizedBox(
+          width: 34,
+          height: 34,
+          child: SmartImage(url: m.avatar, fit: BoxFit.cover),
+        ),
+      );
+    }
+    return CircleAvatar(
+      radius: 17,
+      backgroundColor: roleCol.withValues(alpha: 0.2),
+      child: Text(
+        m.username.isNotEmpty ? m.username[0].toUpperCase() : 'M',
+        style: TextStyle(color: roleCol, fontWeight: FontWeight.w900, fontSize: 13),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final userAsync = ref.watch(currentUserProvider);
-    final me = userAsync.value;
+    final me = ref.watch(currentUserProvider).value;
     final navSafeBottom = MediaQuery.of(context).padding.bottom;
 
     return Scaffold(
@@ -188,8 +256,16 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
             child: SegmentedButton<int>(
               segments: const [
-                ButtonSegment(value: 0, label: Text('Obrolan'), icon: Icon(Icons.forum_rounded)),
-                ButtonSegment(value: 1, label: Text('Request'), icon: Icon(Icons.lightbulb_rounded)),
+                ButtonSegment(
+                  value: 0,
+                  label: Text('Obrolan'),
+                  icon: ModernIcon(ModernIconName.chat, size: 17),
+                ),
+                ButtonSegment(
+                  value: 1,
+                  label: Text('Request'),
+                  icon: Icon(Icons.lightbulb_outline_rounded, size: 17),
+                ),
               ],
               selected: {_tab},
               onSelectionChanged: (s) => setState(() => _tab = s.first),
@@ -198,141 +274,284 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
           Expanded(
             child: _tab == 0
                 ? ref.watch(chatMessagesProvider).when(
-                      loading: () => const ListSkeleton(count: 6, height: 76),
+                      loading: () => const ListSkeleton(count: 6, height: 72),
                       error: (e, _) => Center(
                         child: Text(ref.read(apiClientProvider).extractError(e)),
                       ),
-                      data: (msgs) => RefreshIndicator(
-                        onRefresh: () async => ref.invalidate(chatMessagesProvider),
-                        child: ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-                          itemCount: msgs.length,
-                          itemBuilder: (_, i) {
-                            final m = msgs[i];
-                            final prev = i > 0 ? msgs[i - 1] : null;
-                            final isGrouped = prev != null &&
-                                prev.username.toLowerCase() == m.username.toLowerCase() &&
-                                prev.role == m.role;
-                            final isMe = me != null &&
-                                m.username.toLowerCase() == me.username.toLowerCase();
-                            final roleCol = _roleColor(m.role, cs);
-
-                            return Padding(
-                              padding: EdgeInsets.only(bottom: isGrouped ? 5 : 11),
-                              child: Row(
-                                mainAxisAlignment:
-                                    isMe ? MainAxisAlignment.end : MainAxisAlignment.start,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  if (!isMe) ...[
-                                    if (!isGrouped)
-                                      CircleAvatar(
-                                        radius: 17,
-                                        backgroundColor: roleCol.withValues(alpha: 0.2),
+                      data: (msgs) {
+                        final uniqueSenders = msgs.map((e) => e.username.toLowerCase()).toSet().length;
+                        return RefreshIndicator(
+                          onRefresh: () async => ref.invalidate(chatMessagesProvider),
+                          child: ListView.builder(
+                            padding: const EdgeInsets.fromLTRB(14, 2, 14, 14),
+                            itemCount: msgs.length + 1,
+                            itemBuilder: (_, idx) {
+                              if (idx == 0) {
+                                return Container(
+                                  margin: const EdgeInsets.only(bottom: 12),
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                  decoration: BoxDecoration(
+                                    color: cs.surfaceContainerHigh.withValues(alpha: 0.7),
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: cs.outlineVariant.withValues(alpha: 0.2),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 7,
+                                        height: 7,
+                                        decoration: const BoxDecoration(
+                                          color: Color(0xFF10B981),
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
                                         child: Text(
-                                          m.username.isNotEmpty
-                                              ? m.username[0].toUpperCase()
-                                              : 'M',
+                                          'Ruang Obrolan Umum • ${msgs.length} pesan • $uniqueSenders anggota aktif',
                                           style: TextStyle(
-                                            color: roleCol,
-                                            fontWeight: FontWeight.w900,
-                                            fontSize: 13,
+                                            fontSize: 11.5,
+                                            color: cs.onSurfaceVariant,
+                                            fontWeight: FontWeight.w600,
                                           ),
                                         ),
-                                      )
-                                    else
-                                      const SizedBox(width: 34),
-                                    const SizedBox(width: 8),
-                                  ],
-                                  Flexible(
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 14,
-                                        vertical: 9,
                                       ),
-                                      decoration: BoxDecoration(
-                                        color: isMe
-                                            ? cs.primaryContainer
-                                            : Theme.of(context).cardTheme.color,
-                                        borderRadius: BorderRadius.only(
-                                          topLeft: const Radius.circular(18),
-                                          topRight: const Radius.circular(18),
-                                          bottomLeft: Radius.circular(isMe ? 18 : 6),
-                                          bottomRight: Radius.circular(isMe ? 6 : 18),
+                                    ],
+                                  ),
+                                );
+                              }
+
+                              final i = idx - 1;
+                              final m = msgs[i];
+                              final prev = i > 0 ? msgs[i - 1] : null;
+                              final dayLabel = formatWibDayHeader(m.createdAtMs);
+                              final prevDayLabel =
+                                  prev != null ? formatWibDayHeader(prev.createdAtMs) : '';
+                              final showDay = dayLabel.isNotEmpty && dayLabel != prevDayLabel;
+                              final isGrouped = !showDay &&
+                                  prev != null &&
+                                  prev.username.toLowerCase() == m.username.toLowerCase() &&
+                                  prev.role == m.role;
+                              final isMe = me != null &&
+                                  m.username.toLowerCase() == me.username.toLowerCase();
+                              final roleCol = _roleColor(m.role, cs);
+
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  if (showDay)
+                                    Center(
+                                      child: Container(
+                                        margin: const EdgeInsets.symmetric(vertical: 10),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 4,
                                         ),
-                                        border: Border.all(
-                                          color: isMe
-                                              ? cs.primary.withValues(alpha: 0.35)
-                                              : cs.outlineVariant.withValues(alpha: 0.2),
+                                        decoration: BoxDecoration(
+                                          color: cs.surfaceContainerHighest.withValues(alpha: 0.7),
+                                          borderRadius: BorderRadius.circular(99),
+                                        ),
+                                        child: Text(
+                                          dayLabel,
+                                          style: TextStyle(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: cs.onSurfaceVariant,
+                                          ),
                                         ),
                                       ),
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          if (!isGrouped) ...[
-                                            Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Flexible(
-                                                  child: Text(
-                                                    m.username,
-                                                    overflow: TextOverflow.ellipsis,
-                                                    style: TextStyle(
-                                                      fontWeight: FontWeight.w800,
-                                                      fontSize: 12,
-                                                      color: roleCol,
-                                                    ),
+                                    ),
+                                  Padding(
+                                    padding: EdgeInsets.only(bottom: isGrouped ? 4 : 9),
+                                    child: Row(
+                                      mainAxisAlignment: isMe
+                                          ? MainAxisAlignment.end
+                                          : MainAxisAlignment.start,
+                                      crossAxisAlignment: CrossAxisAlignment.end,
+                                      children: [
+                                        if (!isMe) ...[
+                                          if (!isGrouped)
+                                            _buildAvatar(m, roleCol)
+                                          else
+                                            const SizedBox(width: 34),
+                                          const SizedBox(width: 8),
+                                        ],
+                                        Flexible(
+                                          child: ConstrainedBox(
+                                            constraints: BoxConstraints(
+                                              maxWidth: MediaQuery.of(context).size.width * 0.74,
+                                            ),
+                                            child: GestureDetector(
+                                              onLongPress: () => _showMessageActions(m),
+                                              child: Container(
+                                                padding: const EdgeInsets.symmetric(
+                                                  horizontal: 12,
+                                                  vertical: 8,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: isMe
+                                                      ? cs.primaryContainer
+                                                      : Theme.of(context).cardTheme.color,
+                                                  borderRadius: BorderRadius.only(
+                                                    topLeft: const Radius.circular(17),
+                                                    topRight: const Radius.circular(17),
+                                                    bottomLeft: Radius.circular(isMe ? 17 : 5),
+                                                    bottomRight: Radius.circular(isMe ? 5 : 17),
+                                                  ),
+                                                  border: Border.all(
+                                                    color: isMe
+                                                        ? cs.primary.withValues(alpha: 0.35)
+                                                        : cs.outlineVariant.withValues(alpha: 0.22),
                                                   ),
                                                 ),
-                                                if (m.role != 'member') ...[
-                                                  const SizedBox(width: 6),
-                                                  Container(
-                                                    padding: const EdgeInsets.symmetric(
-                                                      horizontal: 6,
-                                                      vertical: 1,
-                                                    ),
-                                                    decoration: BoxDecoration(
-                                                      color: roleCol.withValues(alpha: 0.18),
-                                                      borderRadius: BorderRadius.circular(99),
-                                                    ),
-                                                    child: Text(
-                                                      m.role.toUpperCase(),
-                                                      style: TextStyle(
-                                                        fontSize: 9,
-                                                        fontWeight: FontWeight.w900,
-                                                        color: roleCol,
+                                                child: Column(
+                                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                                  mainAxisSize: MainAxisSize.min,
+                                                  children: [
+                                                    if (!isGrouped && !isMe) ...[
+                                                      Row(
+                                                        mainAxisSize: MainAxisSize.min,
+                                                        children: [
+                                                          Flexible(
+                                                            child: Text(
+                                                              m.username,
+                                                              overflow: TextOverflow.ellipsis,
+                                                              style: TextStyle(
+                                                                fontWeight: FontWeight.w800,
+                                                                fontSize: 11.5,
+                                                                color: roleCol,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                          if (m.role != 'member') ...[
+                                                            const SizedBox(width: 5),
+                                                            Container(
+                                                              padding: const EdgeInsets.symmetric(
+                                                                horizontal: 5,
+                                                                vertical: 1,
+                                                              ),
+                                                              decoration: BoxDecoration(
+                                                                color: roleCol.withValues(alpha: 0.16),
+                                                                borderRadius:
+                                                                    BorderRadius.circular(99),
+                                                              ),
+                                                              child: Text(
+                                                                m.role.toUpperCase(),
+                                                                style: TextStyle(
+                                                                  fontSize: 8.5,
+                                                                  fontWeight: FontWeight.w900,
+                                                                  color: roleCol,
+                                                                ),
+                                                              ),
+                                                            ),
+                                                          ],
+                                                        ],
                                                       ),
+                                                      const SizedBox(height: 2),
+                                                    ],
+                                                    if (m.hasReply) ...[
+                                                      Container(
+                                                        margin: const EdgeInsets.only(bottom: 5),
+                                                        padding: const EdgeInsets.symmetric(
+                                                          horizontal: 8,
+                                                          vertical: 4,
+                                                        ),
+                                                        decoration: BoxDecoration(
+                                                          color: cs.surface.withValues(alpha: 0.45),
+                                                          border: Border(
+                                                            left: BorderSide(
+                                                              color: roleCol,
+                                                              width: 2.5,
+                                                            ),
+                                                          ),
+                                                          borderRadius: const BorderRadius.horizontal(
+                                                            right: Radius.circular(6),
+                                                          ),
+                                                        ),
+                                                        child: Column(
+                                                          crossAxisAlignment:
+                                                              CrossAxisAlignment.start,
+                                                          mainAxisSize: MainAxisSize.min,
+                                                          children: [
+                                                            if (m.replyToName.isNotEmpty)
+                                                              Text(
+                                                                m.replyToName,
+                                                                style: TextStyle(
+                                                                  fontSize: 10,
+                                                                  fontWeight: FontWeight.w800,
+                                                                  color: roleCol,
+                                                                ),
+                                                              ),
+                                                            Text(
+                                                              m.replyToText,
+                                                              maxLines: 1,
+                                                              overflow: TextOverflow.ellipsis,
+                                                              style: TextStyle(
+                                                                fontSize: 11,
+                                                                color: cs.onSurfaceVariant,
+                                                              ),
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      ),
+                                                    ],
+                                                    Wrap(
+                                                      alignment: WrapAlignment.end,
+                                                      crossAxisAlignment: WrapCrossAlignment.end,
+                                                      spacing: 8,
+                                                      children: [
+                                                        Text(
+                                                          m.teks,
+                                                          style: const TextStyle(height: 1.32),
+                                                        ),
+                                                        if (m.waktu.isNotEmpty)
+                                                          Text(
+                                                            m.waktu,
+                                                            style: TextStyle(
+                                                              fontSize: 9.5,
+                                                              color: cs.onSurfaceVariant,
+                                                            ),
+                                                          ),
+                                                      ],
                                                     ),
-                                                  ),
-                                                ],
-                                              ],
-                                            ),
-                                            const SizedBox(height: 3),
-                                          ],
-                                          Text(m.teks, style: const TextStyle(height: 1.35)),
-                                          if (m.waktu.isNotEmpty) ...[
-                                            const SizedBox(height: 3),
-                                            Align(
-                                              alignment: Alignment.bottomRight,
-                                              child: Text(
-                                                m.waktu,
-                                                style: TextStyle(
-                                                  fontSize: 10,
-                                                  color: cs.onSurfaceVariant,
+                                                  ],
                                                 ),
                                               ),
                                             ),
-                                          ],
-                                        ],
-                                      ),
+                                          ),
+                                        ),
+                                        if (!isMe)
+                                          IconButton(
+                                            tooltip: 'Balas',
+                                            padding: const EdgeInsets.only(left: 2),
+                                            constraints: const BoxConstraints(
+                                              minWidth: 28,
+                                              minHeight: 28,
+                                            ),
+                                            icon: ModernIcon(
+                                              ModernIconName.reply,
+                                              size: 15,
+                                              color: cs.onSurfaceVariant.withValues(alpha: 0.7),
+                                            ),
+                                            onPressed: () {
+                                              if (me == null) {
+                                                _openAuth();
+                                                return;
+                                              }
+                                              setState(() => _replyingTo = m);
+                                            },
+                                          ),
+                                      ],
                                     ),
                                   ),
                                 ],
-                              ),
-                            );
-                          },
-                        ),
-                      ),
+                              );
+                            },
+                          ),
+                        );
+                      },
                     )
                 : ref.watch(requestsProvider).when(
                       loading: () => const ListSkeleton(count: 6, height: 76),
@@ -384,31 +603,85 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
           ),
           if (_tab == 0)
             Padding(
-              padding: EdgeInsets.fromLTRB(16, 6, 16, 98 + navSafeBottom),
+              padding: EdgeInsets.fromLTRB(14, 4, 14, 96 + navSafeBottom),
               child: me != null
-                  ? Row(
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _msgCtrl,
-                            textInputAction: TextInputAction.send,
-                            onSubmitted: (_) => _send(),
-                            decoration: const InputDecoration(
-                              hintText: 'Tulis pesan komunitas...',
-                              contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        if (_replyingTo != null)
+                          Container(
+                            margin: const EdgeInsets.only(bottom: 6),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                            decoration: BoxDecoration(
+                              color: cs.surfaceContainerHigh,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border(
+                                left: BorderSide(color: cs.primary, width: 3),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Membalas ${_replyingTo!.username}',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w800,
+                                          color: cs.primary,
+                                        ),
+                                      ),
+                                      Text(
+                                        _replyingTo!.teks,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                IconButton(
+                                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                                  padding: EdgeInsets.zero,
+                                  icon: const Icon(Icons.close_rounded, size: 18),
+                                  onPressed: () => setState(() => _replyingTo = null),
+                                ),
+                              ],
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        IconButton.filled(
-                          onPressed: _sending ? null : _send,
-                          icon: _sending
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(strokeWidth: 2),
-                                )
-                              : const Icon(Icons.send_rounded),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _msgCtrl,
+                                textInputAction: TextInputAction.send,
+                                onSubmitted: (_) => _send(),
+                                decoration: const InputDecoration(
+                                  hintText: 'Tulis pesan komunitas...',
+                                  contentPadding:
+                                      EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            IconButton.filled(
+                              onPressed: _sending ? null : _send,
+                              icon: _sending
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(strokeWidth: 2),
+                                    )
+                                  : ModernIcon(
+                                      ModernIconName.send,
+                                      size: 19,
+                                      color: cs.onPrimary,
+                                      active: true,
+                                    ),
+                            ),
+                          ],
                         ),
                       ],
                     )
@@ -425,7 +698,7 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              'Masuk dulu untuk ikut obrolan.',
+                              'Masuk dulu untuk ikut obrolan & membalas.',
                               style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
                             ),
                           ),

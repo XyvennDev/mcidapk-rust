@@ -4,11 +4,15 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/config.dart';
+import '../models/models.dart';
 import '../state/providers.dart';
 import '../widgets/admin_popup.dart';
 import '../widgets/auth_sheet.dart';
+import '../widgets/modern_icons.dart';
+import '../widgets/smart_image.dart';
 import 'bookmarks_screen.dart';
 import 'settings_screen.dart';
+import 'studio_screen.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -20,6 +24,8 @@ class ProfileScreen extends ConsumerStatefulWidget {
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   bool _isStaff(String role) =>
       role == 'admin' || role == 'coadmin' || role == 'moderator';
+
+  bool _canUseStudio(String role) => _isStaff(role) || role == 'creator';
 
   Color _roleColor(String role, ColorScheme cs) {
     switch (role.toLowerCase()) {
@@ -47,6 +53,119 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
+  Future<void> _openAvatarEditor(McidUser user) async {
+    final ctrl = TextEditingController(text: user.avatar);
+    bool busy = false;
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            20,
+            20,
+            MediaQuery.of(ctx).viewInsets.bottom + 24,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Ubah Foto Profil',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                ),
+                const SizedBox(height: 16),
+                ClipOval(
+                  child: SizedBox(
+                    width: 84,
+                    height: 84,
+                    child: ctrl.text.trim().isNotEmpty
+                        ? SmartImage(url: ctrl.text.trim(), fit: BoxFit.cover)
+                        : CircleAvatar(
+                            backgroundColor: Theme.of(ctx).colorScheme.primaryContainer,
+                            child: Text(
+                              user.displayName.isNotEmpty
+                                  ? user.displayName[0].toUpperCase()
+                                  : 'M',
+                              style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w900),
+                            ),
+                          ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: ctrl,
+                  keyboardType: TextInputType.url,
+                  onChanged: (_) => setModalState(() {}),
+                  decoration: const InputDecoration(
+                    labelText: 'URL Foto Profil (https://...)',
+                    hintText: 'Kosongkan untuk pakai avatar standar',
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: busy
+                            ? null
+                            : () {
+                                ctrl.clear();
+                                setModalState(() {});
+                              },
+                        child: const Text('Reset Standar'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 2,
+                      child: FilledButton(
+                        onPressed: busy
+                            ? null
+                            : () async {
+                                setModalState(() => busy = true);
+                                try {
+                                  await ref.read(apiClientProvider).updateAvatar(ctrl.text);
+                                  if (ctx.mounted) Navigator.pop(ctx, true);
+                                } catch (e) {
+                                  if (!ctx.mounted) return;
+                                  setModalState(() => busy = false);
+                                  ScaffoldMessenger.of(ctx).showSnackBar(
+                                    SnackBar(
+                                      content: Text(ref.read(apiClientProvider).extractError(e)),
+                                    ),
+                                  );
+                                }
+                              },
+                        child: busy
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Text('Simpan PP'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    ctrl.dispose();
+    if (saved == true) {
+      ref.invalidate(currentUserProvider);
+      ref.invalidate(chatMessagesProvider);
+    }
+  }
+
   Future<void> _handleAuth({bool isRegister = false}) async {
     final ok = await showAuthSheet(context, initialRegister: isRegister);
     if (ok == true) {
@@ -68,6 +187,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final userAsync = ref.watch(currentUserProvider);
+    final me = userAsync.value;
 
     return Scaffold(
       appBar: AppBar(
@@ -76,7 +196,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           IconButton(
             tooltip: 'Pengaturan',
             onPressed: _openSettings,
-            icon: const Icon(Icons.settings_outlined),
+            icon: ModernIcon(ModernIconName.settings, size: 22, color: cs.onSurface),
           ),
           const SizedBox(width: 4),
         ],
@@ -121,8 +241,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           CircleAvatar(
                             radius: 28,
                             backgroundColor: cs.primaryContainer,
-                            child: Icon(Icons.person_outline_rounded,
-                                size: 30, color: cs.onPrimaryContainer),
+                            child: ModernIcon(
+                              ModernIconName.profile,
+                              size: 28,
+                              color: cs.onPrimaryContainer,
+                              active: true,
+                            ),
                           ),
                           const SizedBox(width: 14),
                           Expanded(
@@ -135,7 +259,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  'Masuk untuk chat, bookmark, beri rating & request addon.',
+                                  'Masuk untuk chat, balas pesan, bookmark & Studio.',
                                   style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
                                 ),
                               ],
@@ -187,18 +311,48 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   children: [
                     Row(
                       children: [
-                        CircleAvatar(
-                          radius: 28,
-                          backgroundColor: roleCol.withValues(alpha: 0.22),
-                          child: Text(
-                            user.displayName.isNotEmpty
-                                ? user.displayName[0].toUpperCase()
-                                : 'M',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w900,
-                              fontSize: 22,
-                              color: roleCol,
-                            ),
+                        GestureDetector(
+                          onTap: () => _openAvatarEditor(user),
+                          child: Stack(
+                            children: [
+                              if (user.avatar.isNotEmpty)
+                                ClipOval(
+                                  child: SizedBox(
+                                    width: 58,
+                                    height: 58,
+                                    child: SmartImage(url: user.avatar, fit: BoxFit.cover),
+                                  ),
+                                )
+                              else
+                                CircleAvatar(
+                                  radius: 29,
+                                  backgroundColor: roleCol.withValues(alpha: 0.22),
+                                  child: Text(
+                                    user.displayName.isNotEmpty
+                                        ? user.displayName[0].toUpperCase()
+                                        : 'M',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: 22,
+                                      color: roleCol,
+                                    ),
+                                  ),
+                                ),
+                              Positioned(
+                                right: 0,
+                                bottom: 0,
+                                child: Container(
+                                  width: 20,
+                                  height: 20,
+                                  decoration: BoxDecoration(
+                                    color: cs.primary,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: cs.surface, width: 2),
+                                  ),
+                                  child: Icon(Icons.edit_rounded, size: 11, color: cs.onPrimary),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                         const SizedBox(width: 14),
@@ -278,13 +432,24 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           Card(
             child: Column(
               children: [
+                if (me != null && _canUseStudio(me.role)) ...[
+                  ListTile(
+                    leading: ModernIcon(ModernIconName.studio, size: 22, color: cs.primary, active: true),
+                    title: const Text('Studio Kreator'),
+                    subtitle: const Text('Kelola, tambah & edit resource milikmu'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(builder: (_) => const StudioScreen()),
+                    ),
+                  ),
+                  const Divider(height: 1),
+                ],
                 ListTile(
-                  leading: Icon(Icons.bookmarks_outlined, color: cs.primary),
+                  leading: ModernIcon(ModernIconName.bookmark, size: 22, color: cs.primary),
                   title: const Text('Bookmark Tersimpan'),
                   subtitle: const Text('Daftar addon & resource favoritmu'),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () {
-                    final me = ref.read(currentUserProvider).value;
                     if (me == null) {
                       _handleAuth();
                       return;
@@ -296,7 +461,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 ),
                 const Divider(height: 1),
                 ListTile(
-                  leading: Icon(Icons.settings_outlined, color: cs.primary),
+                  leading: ModernIcon(ModernIconName.settings, size: 22, color: cs.primary),
                   title: const Text('Pengaturan'),
                   subtitle: const Text('Tema tampilan, cek update & tentang aplikasi'),
                   trailing: const Icon(Icons.chevron_right_rounded),
@@ -317,7 +482,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             child: Column(
               children: [
                 ListTile(
-                  leading: Icon(Icons.language_rounded, color: cs.primary),
+                  leading: ModernIcon(ModernIconName.web, size: 22, color: cs.primary),
                   title: const Text('Buka Website Mcid Hub'),
                   subtitle: const Text('hub.mcid.web.id'),
                   trailing: const Icon(Icons.open_in_new_rounded, size: 18),
@@ -328,7 +493,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 ),
                 const Divider(height: 1),
                 ListTile(
-                  leading: Icon(Icons.share_outlined, color: cs.primary),
+                  leading: ModernIcon(ModernIconName.share, size: 22, color: cs.primary),
                   title: const Text('Bagikan Aplikasi'),
                   subtitle: const Text('Ajak teman pakai Mcid Hub'),
                   trailing: const Icon(Icons.chevron_right_rounded),

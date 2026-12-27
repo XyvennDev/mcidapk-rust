@@ -16,7 +16,7 @@ class UpdaterService {
       receiveTimeout: const Duration(minutes: 3),
       headers: const {
         'Accept': 'application/vnd.github+json',
-        'User-Agent': 'McidHub-APK/1.0.6 (Android; id.web.mcid.hub)',
+        'User-Agent': 'McidHub-APK/1.0.7 (Android; id.web.mcid.hub)',
       },
     ),
   );
@@ -152,6 +152,43 @@ class UpdaterService {
 
   Future<void> installApk(String path) async {
     await _channel.invokeMethod<bool>('installApk', {'path': path});
+  }
+
+
+  String formatUpdaterError(Object err) {
+    if (err is PlatformException) {
+      if (err.code == 'PERMISSION_REQUIRED') {
+        return 'Izinkan instalasi dari sumber ini, lalu kembali dan tekan Pasang Sekarang.';
+      }
+      return err.message ?? 'Gagal membuka installer aplikasi.';
+    }
+    final raw = err.toString().replaceFirst('Exception: ', '').trim();
+    if (raw.contains('PERMISSION_REQUIRED')) {
+      return 'Izinkan instalasi dari sumber ini, lalu kembali dan tekan Pasang Sekarang.';
+    }
+    return raw.isEmpty ? 'Terjadi kesalahan saat memperbarui aplikasi.' : raw;
+  }
+
+  Future<void> showProgressNotification({
+    required String title,
+    required String body,
+    required int progress,
+    bool ongoing = true,
+  }) async {
+    try {
+      await _channel.invokeMethod<bool>('showUpdateNotification', {
+        'title': title,
+        'body': body,
+        'progress': progress.clamp(0, 100),
+        'ongoing': ongoing,
+      });
+    } catch (_) {}
+  }
+
+  Future<void> cancelProgressNotification() async {
+    try {
+      await _channel.invokeMethod<bool>('cancelUpdateNotification');
+    } catch (_) {}
   }
 
   String _normalizeVersion(String v) => v.trim().replaceFirst(RegExp(r'^[vV]'), '').split('+').first;

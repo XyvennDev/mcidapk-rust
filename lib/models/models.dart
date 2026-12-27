@@ -86,19 +86,25 @@ class McidUser {
     required this.username,
     required this.displayName,
     required this.role,
+    this.avatar = '',
   });
 
   final String id;
   final String username;
   final String displayName;
   final String role;
+  final String avatar;
 
-  factory McidUser.fromJson(Map<String, dynamic> json) => McidUser(
-        id: (json['id'] ?? '').toString(),
-        username: (json['username'] ?? '').toString(),
-        displayName: (json['nama'] ?? json['displayName'] ?? json['username'] ?? '').toString(),
-        role: (json['role'] ?? 'member').toString(),
-      );
+  factory McidUser.fromJson(Map<String, dynamic> json) {
+    final av = (json['avatar'] ?? json['foto'] ?? json['photoUrl'] ?? json['pp'] ?? '').toString().trim();
+    return McidUser(
+      id: (json['id'] ?? '').toString(),
+      username: (json['username'] ?? '').toString(),
+      displayName: (json['nama'] ?? json['displayName'] ?? json['username'] ?? '').toString(),
+      role: (json['role'] ?? 'member').toString(),
+      avatar: av,
+    );
+  }
 }
 
 String formatWibTime(dynamic ts) {
@@ -122,6 +128,18 @@ String formatWibDate(dynamic ts) {
   return '$d $mo ${wib.year}';
 }
 
+String formatWibDayHeader(int createdAtMs) {
+  if (createdAtMs <= 0) return '';
+  final nowWib = DateTime.now().toUtc().add(const Duration(hours: 7));
+  final msgWib = DateTime.fromMillisecondsSinceEpoch(createdAtMs, isUtc: true).add(const Duration(hours: 7));
+  final today = DateTime(nowWib.year, nowWib.month, nowWib.day);
+  final msgDay = DateTime(msgWib.year, msgWib.month, msgWib.day);
+  final diff = today.difference(msgDay).inDays;
+  if (diff == 0) return 'Hari Ini';
+  if (diff == 1) return 'Kemarin';
+  return formatWibDate(createdAtMs);
+}
+
 class ChatMessage {
   const ChatMessage({
     required this.id,
@@ -129,6 +147,11 @@ class ChatMessage {
     required this.teks,
     required this.waktu,
     required this.role,
+    this.avatar = '',
+    this.createdAtMs = 0,
+    this.replyToId = '',
+    this.replyToName = '',
+    this.replyToText = '',
   });
 
   final String id;
@@ -136,6 +159,13 @@ class ChatMessage {
   final String teks;
   final String waktu;
   final String role;
+  final String avatar;
+  final int createdAtMs;
+  final String replyToId;
+  final String replyToName;
+  final String replyToText;
+
+  bool get hasReply => replyToText.isNotEmpty;
 
   factory ChatMessage.fromJson(Map<String, dynamic> json) {
     String pickName() {
@@ -147,7 +177,21 @@ class ChatMessage {
     }
 
     final rawTime = (json['waktuLabel'] ?? json['waktu'] ?? '').toString().trim();
-    final timeLabel = rawTime.isNotEmpty ? rawTime : formatWibTime(json['createdAt']);
+    final created = json['createdAt'];
+    final createdMs = created is num ? created.toInt() : int.tryParse(created?.toString() ?? '') ?? 0;
+    final timeLabel = rawTime.isNotEmpty ? rawTime : formatWibTime(createdMs);
+    final av = (json['avatar'] ?? json['foto'] ?? json['photoUrl'] ?? json['pp'] ?? '').toString().trim();
+
+    final replyObj = json['replyTo'];
+    final rId = replyObj is Map
+        ? (replyObj['id'] ?? '').toString()
+        : (json['replyToId'] ?? '').toString();
+    final rName = replyObj is Map
+        ? (replyObj['nama'] ?? replyObj['username'] ?? '').toString()
+        : (json['replyToName'] ?? '').toString();
+    final rText = replyObj is Map
+        ? (replyObj['teks'] ?? replyObj['text'] ?? '').toString()
+        : (json['replyToText'] ?? '').toString();
 
     return ChatMessage(
       id: (json['id'] ?? '').toString(),
@@ -155,6 +199,11 @@ class ChatMessage {
       teks: (json['teks'] ?? json['text'] ?? json['message'] ?? '').toString(),
       waktu: timeLabel,
       role: (json['role'] ?? 'member').toString(),
+      avatar: av,
+      createdAtMs: createdMs,
+      replyToId: rId,
+      replyToName: rName,
+      replyToText: rText,
     );
   }
 }

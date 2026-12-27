@@ -2,8 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/models.dart';
-import '../state/providers.dart';
-
+import '../state/update_provider.dart';
+import 'markdown_changelog.dart';
+import 'modern_icons.dart';
 
 Future<void> showUpdateDialog(BuildContext context, ReleaseInfo info) {
   return showDialog<void>(
@@ -17,19 +18,9 @@ Future<void> showUpdateDialog(BuildContext context, ReleaseInfo info) {
   );
 }
 
-class UpdateSheet extends ConsumerStatefulWidget {
+class UpdateSheet extends ConsumerWidget {
   const UpdateSheet({super.key, required this.info});
   final ReleaseInfo info;
-
-  @override
-  ConsumerState<UpdateSheet> createState() => _UpdateSheetState();
-}
-
-class _UpdateSheetState extends ConsumerState<UpdateSheet> {
-  bool _busy = false;
-  double _progress = 0;
-  String _status = '';
-  String? _error;
 
   String _formatSize(int bytes) {
     if (bytes <= 0) return '-';
@@ -37,63 +28,40 @@ class _UpdateSheetState extends ConsumerState<UpdateSheet> {
     return '${mb.toStringAsFixed(1)} MB';
   }
 
-  Future<void> _startUpdate() async {
-    setState(() {
-      _busy = true;
-      _error = null;
-      _progress = 0;
-      _status = 'Memulai unduhan...';
-    });
-    try {
-      final updater = ref.read(updaterServiceProvider);
-      final apkPath = await updater.downloadAndVerify(
-        widget.info,
-        onProgress: (p, msg) {
-          if (!mounted) return;
-          setState(() {
-            _progress = p;
-            _status = msg;
-          });
-        },
-      );
-      if (!mounted) return;
-      setState(() => _status = 'Membuka installer Android...');
-      await updater.installApk(apkPath);
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _error = e.toString().replaceFirst('Exception: ', '');
-      });
-    }
-  }
-
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final cs = Theme.of(context).colorScheme;
+    final st = ref.watch(updateDownloadProvider);
+    final isSame = st.info?.version == info.version;
+    final busy = isSame && st.busy;
+    final hasFile = isSame && st.hasCachedFile && !busy;
+    final progress = isSame ? st.progress : 0.0;
+    final status = isSame ? st.status : '';
+    final error = isSame ? st.error : null;
+
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+      padding: const EdgeInsets.fromLTRB(20, 22, 20, 22),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: cs.outlineVariant,
-                borderRadius: BorderRadius.circular(99),
-              ),
-            ),
-          ),
-          const SizedBox(height: 18),
           Row(
             children: [
-              CircleAvatar(
-                radius: 22,
-                backgroundColor: cs.primaryContainer,
-                child: Icon(Icons.system_update_rounded, color: cs.onPrimaryContainer),
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  color: cs.primaryContainer,
+                  borderRadius: BorderRadius.circular(15),
+                ),
+                child: Center(
+                  child: ModernIcon(
+                    ModernIconName.update,
+                    size: 24,
+                    color: cs.onPrimaryContainer,
+                    active: true,
+                  ),
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -101,13 +69,13 @@ class _UpdateSheetState extends ConsumerState<UpdateSheet> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Update v${widget.info.version} Tersedia',
+                      'Update v${info.version} Tersedia',
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w900,
                           ),
                     ),
                     Text(
-                      'Ukuran: ${_formatSize(widget.info.sizeBytes)} • SHA-256 Rust',
+                      'Ukuran: ${_formatSize(info.sizeBytes)} • SHA-256 Rust',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             color: cs.onSurfaceVariant,
                           ),
@@ -120,48 +88,87 @@ class _UpdateSheetState extends ConsumerState<UpdateSheet> {
           const SizedBox(height: 14),
           Container(
             width: double.infinity,
-            constraints: const BoxConstraints(maxHeight: 150),
+            constraints: const BoxConstraints(maxHeight: 220),
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: cs.surfaceContainerHighest.withValues(alpha: 0.45),
               borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.2)),
             ),
             child: SingleChildScrollView(
-              child: Text(widget.info.notes, style: Theme.of(context).textTheme.bodySmall),
+              child: MarkdownChangelog(rawMarkdown: info.notes),
             ),
           ),
-          if (_busy) ...[
-            const SizedBox(height: 16),
+          if (busy) ...[
+            const SizedBox(height: 14),
             LinearProgressIndicator(
-              value: _progress > 0 ? _progress : null,
+              value: progress > 0 ? progress : null,
               borderRadius: BorderRadius.circular(99),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             Text(
-              '$_status ${(_progress * 100).round()}%',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: cs.primary),
+              '$status ${(progress * 100).round()}% • Tetap berjalan jika popup ditutup',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: cs.primary,
+                    fontSize: 11.5,
+                  ),
+            ),
+          ] else if (hasFile) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Icon(Icons.check_circle_rounded, color: cs.primary, size: 16),
+                const SizedBox(width: 6),
+                Text(
+                  'File APK sudah siap dipasang (tanpa download ulang).',
+                  style: TextStyle(fontSize: 12, color: cs.primary, fontWeight: FontWeight.w700),
+                ),
+              ],
             ),
           ],
-          if (_error != null) ...[
+          if (error != null) ...[
             const SizedBox(height: 12),
-            Text(_error!, style: TextStyle(color: cs.error, fontSize: 13)),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(11),
+              decoration: BoxDecoration(
+                color: cs.errorContainer,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                error,
+                style: TextStyle(color: cs.onErrorContainer, fontSize: 12.5, height: 1.35),
+              ),
+            ),
           ],
           const SizedBox(height: 18),
           Row(
             children: [
               Expanded(
                 child: OutlinedButton(
-                  onPressed: _busy ? null : () => Navigator.of(context).pop(),
-                  child: const Text('Nanti'),
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: Text(busy ? 'Sembunyikan' : 'Nanti'),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
               Expanded(
                 flex: 2,
                 child: FilledButton.icon(
-                  onPressed: _busy ? null : _startUpdate,
-                  icon: const Icon(Icons.download_rounded),
-                  label: Text(_busy ? 'Memproses...' : 'Update Sekarang'),
+                  onPressed: busy
+                      ? null
+                      : () => ref.read(updateDownloadProvider.notifier).startOrInstall(info),
+                  icon: Icon(
+                    hasFile ? Icons.install_mobile_rounded : Icons.download_rounded,
+                    size: 18,
+                  ),
+                  label: Text(
+                    busy
+                        ? 'Mengunduh...'
+                        : hasFile
+                            ? 'Pasang Sekarang'
+                            : 'Update Sekarang',
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
                 ),
               ),
             ],

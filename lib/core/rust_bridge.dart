@@ -42,6 +42,9 @@ class RustCore {
         _rankItems = lib.lookupFunction<_RankItemsNative, _RankItemsDart>(
           'mcid_rank_items',
         );
+        _cleanMd = lib.lookupFunction<_OneArgStringNative, _OneArgStringDart>(
+          'mcid_clean_changelog_md',
+        );
         _available = true;
       }
     } catch (_) {
@@ -59,6 +62,7 @@ class RustCore {
   late final _OneArgStringDart _sha256File;
   late final _OneArgStringDart _validateUrl;
   late final _RankItemsDart _rankItems;
+  late final _OneArgStringDart _cleanMd;
 
   String _consume(Pointer<Utf8> ptr) {
     if (ptr == nullptr) return '';
@@ -139,5 +143,26 @@ class RustCore {
       final hay = '${m['judul'] ?? ''} ${m['desk'] ?? ''}'.toLowerCase();
       return hay.contains(q);
     }).map((m) => (m['id'] ?? '').toString()).toList();
+  }
+
+  /// Normalizes GitHub changelog markdown using Rust core; safe Dart fallback.
+  String cleanChangelogMd(String raw) {
+    if (_available) {
+      final p = raw.toNativeUtf8();
+      try {
+        return _consume(_cleanMd(p));
+      } finally {
+        calloc.free(p);
+      }
+    }
+    return raw
+        .replaceAll('\r\n', '\n')
+        .split('\n')
+        .where((line) {
+          final l = line.trim().toLowerCase();
+          return !l.startsWith('**full changelog**:') && !l.startsWith('full changelog:');
+        })
+        .join('\n')
+        .trim();
   }
 }

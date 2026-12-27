@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../state/providers.dart';
+import '../state/update_provider.dart';
+import '../widgets/modern_icons.dart';
 import '../widgets/update_sheet.dart';
 import 'community_screen.dart';
 import 'explore_screen.dart';
@@ -18,29 +20,33 @@ class MainShell extends ConsumerStatefulWidget {
 
 class _MainShellState extends ConsumerState<MainShell> {
   int _index = 0;
-  bool _checkedAutoUpdate = false;
+
+  static const _pages = [
+    HomeScreen(),
+    ExploreScreen(),
+    CommunityScreen(),
+    ProfileScreen(),
+  ];
+
+  static const _navItems = [
+    (ModernIconName.home, 'Beranda'),
+    (ModernIconName.explore, 'Jelajah'),
+    (ModernIconName.chat, 'Komunitas'),
+    (ModernIconName.profile, 'Profil'),
+  ];
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _autoCheckUpdate());
+    Future.microtask(_checkStartupUpdate);
   }
 
-  Future<void> _autoCheckUpdate() async {
-    if (_checkedAutoUpdate) return;
-    _checkedAutoUpdate = true;
+  Future<void> _checkStartupUpdate() async {
     try {
       final info = await ref.read(updaterServiceProvider).checkForUpdate();
       if (info == null || !mounted) return;
-      showDialog<void>(
-        context: context,
-        barrierDismissible: true,
-        builder: (_) => Dialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-          clipBehavior: Clip.antiAlias,
-          child: UpdateSheet(info: info),
-        ),
-      );
+      ref.read(updateDownloadProvider.notifier).registerAvailable(info);
+      await showUpdateDialog(context, info);
     } catch (_) {
       // Silent on background startup check
     }
@@ -54,118 +60,140 @@ class _MainShellState extends ConsumerState<MainShell> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final pages = [
-      HomeScreen(onOpenExplore: () => _selectTab(1)),
-      const ExploreScreen(),
-      const CommunityScreen(),
-      const ProfileScreen(),
-    ];
+    final upd = ref.watch(updateDownloadProvider);
+    final showMiniBar = upd.info != null && (upd.busy || upd.hasCachedFile);
+    final bottomInset = MediaQuery.of(context).padding.bottom;
 
     return Scaffold(
       extendBody: true,
-      body: IndexedStack(index: _index, children: pages),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: cs.surface.withValues(alpha: 0.94),
-              borderRadius: BorderRadius.circular(28),
-              border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.35)),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.18),
-                  blurRadius: 20,
-                  offset: const Offset(0, 8),
+      body: Stack(
+        children: [
+          IndexedStack(index: _index, children: _pages),
+          if (showMiniBar)
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: 92 + bottomInset,
+              child: Material(
+                elevation: 6,
+                borderRadius: BorderRadius.circular(18),
+                color: cs.primaryContainer,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(18),
+                  onTap: () => showUpdateDialog(context, upd.info!),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    child: Row(
+                      children: [
+                        ModernIcon(
+                          ModernIconName.update,
+                          size: 20,
+                          color: cs.onPrimaryContainer,
+                          active: true,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                upd.busy
+                                    ? 'Mengunduh v${upd.info!.version} • ${(upd.progress * 100).round()}%'
+                                    : 'v${upd.info!.version} siap dipasang',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: cs.onPrimaryContainer,
+                                ),
+                              ),
+                              if (upd.busy) ...[
+                                const SizedBox(height: 5),
+                                LinearProgressIndicator(
+                                  value: upd.progress > 0 ? upd.progress : null,
+                                  minHeight: 4,
+                                  borderRadius: BorderRadius.circular(99),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          upd.busy ? 'Lihat' : 'Pasang',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w900,
+                            color: cs.onPrimaryContainer,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              ],
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  _NavPill(
-                    icon: Icons.home_rounded,
-                    label: 'Beranda',
-                    active: _index == 0,
-                    onTap: () => _selectTab(0),
-                  ),
-                  _NavPill(
-                    icon: Icons.explore_rounded,
-                    label: 'Jelajah',
-                    active: _index == 1,
-                    onTap: () => _selectTab(1),
-                  ),
-                  _NavPill(
-                    icon: Icons.forum_rounded,
-                    label: 'Komunitas',
-                    active: _index == 2,
-                    onTap: () => _selectTab(2),
-                  ),
-                  _NavPill(
-                    icon: Icons.person_rounded,
-                    label: 'Profil',
-                    active: _index == 3,
-                    onTap: () => _selectTab(3),
-                  ),
-                ],
               ),
             ),
-          ),
-        ),
+        ],
       ),
-    );
-  }
-}
-
-class _NavPill extends StatelessWidget {
-  const _NavPill({
-    required this.icon,
-    required this.label,
-    required this.active,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool active;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return InkWell(
-      borderRadius: BorderRadius.circular(22),
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-        padding: EdgeInsets.symmetric(horizontal: active ? 16 : 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: active ? cs.primaryContainer : Colors.transparent,
-          borderRadius: BorderRadius.circular(22),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: 21,
-              color: active ? cs.onPrimaryContainer : cs.onSurfaceVariant,
-            ),
-            if (active) ...[
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: cs.onPrimaryContainer,
-                ),
+      bottomNavigationBar: SafeArea(
+        minimum: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        child: Container(
+          height: 68,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            color: cs.surfaceContainer.withValues(alpha: 0.96),
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.28)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.22),
+                blurRadius: 20,
+                offset: const Offset(0, 8),
               ),
             ],
-          ],
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: List.generate(_navItems.length, (i) {
+              final active = i == _index;
+              final item = _navItems[i];
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _selectTab(i),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  padding: EdgeInsets.symmetric(horizontal: active ? 16 : 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: active ? cs.primary.withValues(alpha: 0.16) : Colors.transparent,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ModernIcon(
+                        item.$1,
+                        size: 21,
+                        color: active ? cs.primary : cs.onSurfaceVariant,
+                        active: active,
+                      ),
+                      if (active) ...[
+                        const SizedBox(width: 7),
+                        Text(
+                          item.$2,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            color: cs.primary,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              );
+            }),
+          ),
         ),
       ),
     );

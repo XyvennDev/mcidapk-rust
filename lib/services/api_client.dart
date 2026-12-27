@@ -13,7 +13,7 @@ class ApiClient {
             receiveTimeout: const Duration(seconds: 15),
             headers: const {
               'Accept': 'application/json',
-              'User-Agent': 'McidHub-APK/1.0.6 (Android)',
+              'User-Agent': 'McidHub-APK/1.0.7 (Android)',
               'X-Mcid-Client': 'android-apk',
             },
           ),
@@ -185,8 +185,49 @@ class ApiClient {
         .toList();
   }
 
-  Future<void> sendMessage(String teks) async {
-    await _dio.post<void>('/api/chat/messages', data: {'teks': teks.trim()});
+  Future<void> sendMessage(String teks, {ChatMessage? replyTo}) async {
+    await _dio.post<void>(
+      '/api/chat/messages',
+      data: {
+        'teks': teks.trim(),
+        if (replyTo != null)
+          'replyTo': {
+            'id': replyTo.id,
+            'nama': replyTo.username,
+            'teks': replyTo.teks,
+          },
+      },
+    );
+  }
+
+  Future<void> updateAvatar(String avatarUrl) async {
+    final clean = avatarUrl.trim();
+    try {
+      await _dio.patch<void>('/api/auth/me', data: {'avatar': clean, 'foto': clean});
+    } catch (_) {
+      await _dio.put<void>('/api/profile', data: {'avatar': clean, 'foto': clean});
+    }
+  }
+
+  Future<List<McidItem>> fetchStudioItems() async {
+    final res = await _dio.get<List<dynamic>>(
+      '/api/items',
+      queryParameters: const {'includeDrafts': '1'},
+    );
+    final data = res.data ?? const [];
+    return data.whereType<Map<String, dynamic>>().map(McidItem.fromJson).toList();
+  }
+
+  Future<void> createItem(Map<String, dynamic> payload) async {
+    await _dio.post<void>('/api/items', data: payload);
+  }
+
+  Future<void> updateItem(String id, Map<String, dynamic> payload) async {
+    await _dio.put<void>('/api/items/$id', data: payload);
+  }
+
+  Future<void> deleteItem(String id) async {
+    await _dio.delete<void>('/api/items/$id');
   }
 
   Future<List<AddonRequest>> fetchRequests() async {
