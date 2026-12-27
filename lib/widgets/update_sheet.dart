@@ -4,6 +4,19 @@ import 'package:material_ui/material_ui.dart';
 import '../models/models.dart';
 import '../state/providers.dart';
 
+
+Future<void> showUpdateDialog(BuildContext context, ReleaseInfo info) {
+  return showDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    builder: (_) => Dialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      clipBehavior: Clip.antiAlias,
+      child: UpdateSheet(info: info),
+    ),
+  );
+}
+
 class UpdateSheet extends ConsumerStatefulWidget {
   const UpdateSheet({super.key, required this.info});
   final ReleaseInfo info;

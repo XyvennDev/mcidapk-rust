@@ -23,6 +23,12 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
   List<Map<String, dynamic>> _reviews = const [];
 
   @override
+  void deactivate() {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    super.deactivate();
+  }
+
+  @override
   void initState() {
     super.initState();
     _loadExtras();
@@ -62,7 +68,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
   Future<void> _download() async {
     setState(() => _loading = true);
     try {
-      final url = await ref.read(apiClientProvider).requestDownloadUrl(widget.item.id);
+      final url = await ref.read(apiClientProvider).requestDownloadUrl(widget.item.id, item: widget.item);
       if (url == null) throw Exception('Link download tidak tersedia.');
       final safeUrl = RustCore.instance.validateUrl(url);
       if (safeUrl == null) {
@@ -246,7 +252,26 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
               background: Stack(
                 fit: StackFit.expand,
                 children: [
-                  SmartImage(url: it.gambar, category: it.kategori),
+                  ColoredBox(color: cs.surfaceContainerHighest),
+                  Opacity(
+                    opacity: 0.25,
+                    child: SmartImage(url: it.gambar, category: it.kategori, fit: BoxFit.cover),
+                  ),
+                  SafeArea(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(32, 40, 32, 24),
+                      child: Center(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(20),
+                          child: SmartImage(
+                            url: it.gambar,
+                            category: it.kategori,
+                            fit: BoxFit.contain,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                   Positioned.fill(
                     child: DecoratedBox(
                       decoration: BoxDecoration(
@@ -427,7 +452,8 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
                   else
                     ..._reviews.take(15).map((rev) {
                       final name = (rev['username'] ?? rev['nama'] ?? 'Member').toString();
-                      final body = (rev['komentar'] ?? rev['text'] ?? '').toString();
+                      final body = (rev['komentar'] ?? rev['text'] ?? rev['comment'] ?? rev['pesan'] ?? rev['ulasan'] ?? '').toString().trim();
+                      final revDate = formatWibDate(rev['updatedAt'] ?? rev['createdAt']);
                       final stars = (rev['rating'] is num) ? (rev['rating'] as num).toInt() : 5;
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 10),
@@ -446,9 +472,16 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
                                     Text('$stars', style: const TextStyle(fontWeight: FontWeight.w700)),
                                   ],
                                 ),
+                                if (revDate.isNotEmpty) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    revDate,
+                                    style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+                                  ),
+                                ],
                                 if (body.isNotEmpty) ...[
                                   const SizedBox(height: 6),
-                                  Text(body),
+                                  Text(body, style: const TextStyle(height: 1.35)),
                                 ],
                               ],
                             ),

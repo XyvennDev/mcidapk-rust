@@ -13,8 +13,8 @@ class ApiClient {
             receiveTimeout: const Duration(seconds: 15),
             headers: const {
               'Accept': 'application/json',
-              'User-Agent': 'McidHubMobile/1.0.4 (Android)',
-              'Origin': AppConfig.apiBaseUrl,
+              'User-Agent': 'McidHub-APK/1.0.6 (Android)',
+              'X-Mcid-Client': 'android-apk',
             },
           ),
         ) {
@@ -58,7 +58,8 @@ class ApiClient {
       if (code != null) return 'Server mengembalikan error ($code).';
       return 'Tidak dapat terhubung ke server.';
     }
-    return err.toString().replaceFirst('Exception: ', '');
+    final s = err.toString().replaceFirst('Exception: ', '').trim();
+    return s.isEmpty ? fallback : s;
   }
 
   Future<Map<String, dynamic>> fetchHealth() async {
@@ -81,9 +82,39 @@ class ApiClient {
         .toList();
   }
 
-  Future<String?> requestDownloadUrl(String itemId) async {
-    final res = await _dio.post<Map<String, dynamic>>('/api/items/$itemId/download');
-    return res.data?['url']?.toString() ?? res.data?['link']?.toString();
+  Future<McidItem?> fetchItemById(String itemId) async {
+    try {
+      final res = await _dio.get<Map<String, dynamic>>('/api/items/$itemId');
+      if (res.data != null) return McidItem.fromJson(res.data!);
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Selalu mengambil URL download dari respons server, atau fallback ke data item / endpoint detail.
+  Future<String?> requestDownloadUrl(String itemId, {McidItem? item}) async {
+    String url = '';
+    try {
+      final res = await _dio.post<Map<String, dynamic>>('/api/items/$itemId/download');
+      final data = res.data;
+      if (data != null) {
+        url = McidItem.extractUrl(data);
+      }
+    } catch (_) {
+      // Counter gagal bukan alasan memblokir download jika item sendiri punya link valid.
+    }
+
+    if (url.isEmpty && item != null) {
+      url = item.link.isNotEmpty ? item.link : McidItem.extractUrl(item.raw);
+    }
+    if (url.isEmpty) {
+      final fresh = await fetchItemById(itemId);
+      if (fresh != null) {
+        url = fresh.link.isNotEmpty ? fresh.link : McidItem.extractUrl(fresh.raw);
+      }
+    }
+    return url.isNotEmpty ? url : null;
   }
 
   Future<List<Map<String, dynamic>>> fetchReviews(String itemId) async {
@@ -122,9 +153,15 @@ class ApiClient {
   }
 
   Future<McidUser> register(String username, String password, String nama) async {
+    final trimmedName = nama.trim();
     final res = await _dio.post<Map<String, dynamic>>(
       '/api/auth/register',
-      data: {'username': username.trim(), 'password': password, 'nama': nama.trim()},
+      data: {
+        'username': username.trim(),
+        'password': password,
+        'displayName': trimmedName,
+        'nama': trimmedName,
+      },
     );
     final u = res.data?['user'];
     if (u is Map<String, dynamic>) return McidUser.fromJson(u);
@@ -173,33 +210,40 @@ class ApiClient {
   }
 
   Future<void> submitReview(String itemId, int rating, String komentar) async {
+    final text = komentar.trim();
     await _dio.post<void>(
       '/api/items/$itemId/reviews',
-      data: {'rating': rating, 'komentar': komentar.trim(), 'text': komentar.trim()},
+      data: {'rating': rating, 'komentar': text, 'text': text, 'comment': text},
     );
   }
 
   Future<void> reportLink(String itemId, String alasan) async {
+    final text = alasan.trim();
     await _dio.post<void>(
       '/api/items/$itemId/report-link',
-      data: {'alasan': alasan.trim(), 'reason': alasan.trim()},
+      data: {'alasan': text, 'reason': text, 'note': text},
     );
   }
 
-  Future<bool> isBookmarked(String itemId) async {
+  Future<Set<String>> fetchBookmarkIds() async {
     try {
       final res = await _dio.get<dynamic>('/api/bookmarks');
       final list = res.data;
       if (list is List) {
-        return list.any((e) {
-          if (e is Map) return (e['id'] ?? e['itemId'] ?? '').toString() == itemId;
-          return e.toString() == itemId;
-        });
+        return list
+            .map((e) => e is Map ? (e['id'] ?? e['itemId'] ?? '').toString() : e.toString())
+            .where((id) => id.isNotEmpty)
+            .toSet();
       }
-      return false;
+      return const {};
     } catch (_) {
-      return false;
+      return const {};
     }
+  }
+
+  Future<bool> isBookmarked(String itemId) async {
+    final ids = await fetchBookmarkIds();
+    return ids.contains(itemId);
   }
 
   Future<void> setBookmark(String itemId, bool save) async {

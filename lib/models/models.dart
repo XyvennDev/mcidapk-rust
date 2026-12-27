@@ -17,6 +17,7 @@ class McidItem {
     required this.safeVerified,
     required this.authorName,
     required this.tags,
+    required this.link,
     required this.raw,
   });
 
@@ -37,20 +38,32 @@ class McidItem {
   final bool safeVerified;
   final String authorName;
   final List<String> tags;
+  final String link;
   final Map<String, dynamic> raw;
+
+  static String extractUrl(Map<String, dynamic> map) {
+    for (final key in const ['downloadUrl', 'linkDownload', 'link', 'url', 'download_url']) {
+      final v = map[key]?.toString().trim() ?? '';
+      if (v.isNotEmpty) return v;
+    }
+    return '';
+  }
 
   factory McidItem.fromJson(Map<String, dynamic> json) {
     List<String> toStrList(dynamic v) =>
         v is List ? v.map((e) => e.toString()).where((e) => e.trim().isNotEmpty).toList() : const [];
 
+    final desc = (json['desk'] ?? json['deskripsi'] ?? json['description'] ?? '').toString().trim();
+    final dlLink = extractUrl(json);
+
     return McidItem(
       id: (json['id'] ?? '').toString(),
-      judul: (json['judul'] ?? 'Tanpa Judul').toString(),
-      kategori: (json['kategori'] ?? 'Addon').toString(),
-      desk: (json['desk'] ?? '').toString(),
-      gambar: (json['gambar'] ?? '').toString(),
-      versi: (json['versi'] ?? '').toString(),
-      ukuran: (json['ukuran'] ?? '').toString(),
+      judul: (json['judul'] ?? json['title'] ?? 'Tanpa Judul').toString(),
+      kategori: (json['kategori'] ?? json['category'] ?? 'Addon').toString(),
+      desk: desc,
+      gambar: (json['gambar'] ?? json['image'] ?? json['icon'] ?? '').toString(),
+      versi: (json['versi'] ?? json['version'] ?? '').toString(),
+      ukuran: (json['ukuran'] ?? json['size'] ?? '').toString(),
       changelog: (json['changelog'] ?? '').toString(),
       compat: toStrList(json['compat']),
       screenshots: toStrList(json['screenshots']),
@@ -59,8 +72,9 @@ class McidItem {
       ratingCount: (json['ratingCount'] is num) ? (json['ratingCount'] as num).toInt() : 0,
       featured: json['featured'] == true,
       safeVerified: json['safeVerified'] == true,
-      authorName: (json['author'] ?? json['authorUsername'] ?? 'Mcid Hub').toString(),
+      authorName: (json['author'] ?? json['authorUsername'] ?? json['creator'] ?? 'Mcid Hub').toString(),
       tags: toStrList(json['tags']),
+      link: dlLink,
       raw: json,
     );
   }
@@ -87,6 +101,27 @@ class McidUser {
       );
 }
 
+String formatWibTime(dynamic ts) {
+  if (ts == null) return '';
+  final numVal = ts is num ? ts.toInt() : int.tryParse(ts.toString()) ?? 0;
+  if (numVal <= 0) return '';
+  final wib = DateTime.fromMillisecondsSinceEpoch(numVal, isUtc: true).add(const Duration(hours: 7));
+  final hh = wib.hour.toString().padLeft(2, '0');
+  final mm = wib.minute.toString().padLeft(2, '0');
+  return '$hh:$mm WIB';
+}
+
+String formatWibDate(dynamic ts) {
+  if (ts == null) return '';
+  final numVal = ts is num ? ts.toInt() : int.tryParse(ts.toString()) ?? 0;
+  if (numVal <= 0) return '';
+  final wib = DateTime.fromMillisecondsSinceEpoch(numVal, isUtc: true).add(const Duration(hours: 7));
+  final d = wib.day.toString().padLeft(2, '0');
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  final mo = months[(wib.month - 1).clamp(0, 11)];
+  return '$d $mo ${wib.year}';
+}
+
 class ChatMessage {
   const ChatMessage({
     required this.id,
@@ -102,13 +137,26 @@ class ChatMessage {
   final String waktu;
   final String role;
 
-  factory ChatMessage.fromJson(Map<String, dynamic> json) => ChatMessage(
-        id: (json['id'] ?? '').toString(),
-        username: (json['username'] ?? 'Member').toString(),
-        teks: (json['teks'] ?? '').toString(),
-        waktu: (json['waktuLabel'] ?? json['waktu'] ?? '').toString(),
-        role: (json['role'] ?? 'member').toString(),
-      );
+  factory ChatMessage.fromJson(Map<String, dynamic> json) {
+    String pickName() {
+      for (final key in const ['nama', 'username', 'displayName', 'author', 'sender']) {
+        final val = json[key]?.toString().trim() ?? '';
+        if (val.isNotEmpty) return val;
+      }
+      return 'Member';
+    }
+
+    final rawTime = (json['waktuLabel'] ?? json['waktu'] ?? '').toString().trim();
+    final timeLabel = rawTime.isNotEmpty ? rawTime : formatWibTime(json['createdAt']);
+
+    return ChatMessage(
+      id: (json['id'] ?? '').toString(),
+      username: pickName(),
+      teks: (json['teks'] ?? json['text'] ?? json['message'] ?? '').toString(),
+      waktu: timeLabel,
+      role: (json['role'] ?? 'member').toString(),
+    );
+  }
 }
 
 class AddonRequest {
@@ -133,12 +181,20 @@ class AddonRequest {
     final voteCount = upvotes is List
         ? upvotes.length
         : (json['votes'] is num ? (json['votes'] as num).toInt() : 0);
+    String pickName() {
+      for (final key in const ['username', 'nama', 'displayName', 'author']) {
+        final val = json[key]?.toString().trim() ?? '';
+        if (val.isNotEmpty) return val;
+      }
+      return 'Member';
+    }
+
     return AddonRequest(
       id: (json['id'] ?? '').toString(),
       judul: (json['judul'] ?? '').toString(),
       kategori: (json['kategori'] ?? 'Addon').toString(),
       deskripsi: (json['deskripsi'] ?? '').toString(),
-      username: (json['username'] ?? 'Member').toString(),
+      username: pickName(),
       votes: voteCount,
     );
   }
