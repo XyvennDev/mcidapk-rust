@@ -42,12 +42,8 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(ref.read(apiClientProvider).extractError(e))),
-        );
+        setState(() => _error = ref.read(apiClientProvider).extractError(e));
       }
-    } catch (e) {
-      if (mounted) setState(() => _error = ref.read(apiClientProvider).extractError(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }

@@ -83,9 +83,11 @@ class ApiClient {
       final code = err.response?.statusCode;
       if (code == 429) return 'Terlalu banyak percobaan. Tunggu sebentar.';
       if (code == 503) return 'Server sedang mode maintenance.';
-      if (code == 401) return err.requestOptions.path.contains('/api/auth/login')
+      if (code == 401) {
+        return err.requestOptions.path.contains('/api/auth/login')
             ? 'Username atau password salah.'
             : 'Silakan masuk dulu untuk melanjutkan.';
+      }
       if (code != null) return 'Server mengembalikan error ($code).';
       return 'Tidak dapat terhubung ke server.';
     }

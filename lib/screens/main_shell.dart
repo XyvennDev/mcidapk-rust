@@ -61,6 +61,7 @@ class _MainShellState extends ConsumerState<MainShell> {
       final info = await ref.read(updaterServiceProvider).checkForUpdate();
       if (info == null || !mounted) return;
       await ref.read(updaterServiceProvider).requestNotificationPermission();
+      if (!mounted) return;
       ref.read(updateDownloadProvider.notifier).registerAvailable(info);
       await showUpdateDialog(context, info);
     } catch (_) {

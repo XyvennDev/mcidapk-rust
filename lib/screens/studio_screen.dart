@@ -197,7 +197,8 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                             );
                             return;
                           }
-                          if (RustCore.instance.validateUrl(AppConfig.resolveUrl(rawLink)) == null) {
+                          final resolvedLink = AppConfig.resolveUrl(rawLink);
+                          if (RustCore.instance.validateUrl(resolvedLink) == null) {
                             ScaffoldMessenger.of(ctx).showSnackBar(
                               const SnackBar(
                                 content: Text('Link Download harus memakai HTTPS yang valid.'),
@@ -206,7 +207,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                             return;
                           }
                           if (rawImg.isNotEmpty &&
-                              !rawImg.startsWith('data:image/') &&
+                              !(rawImg.toLowerCase().startsWith('data:image/') && !rawImg.toLowerCase().startsWith('data:image/svg')) &&
                               RustCore.instance.validateUrl(AppConfig.resolveUrl(rawImg)) == null) {
                             ScaffoldMessenger.of(ctx).showSnackBar(
                               const SnackBar(
