@@ -163,11 +163,15 @@ class _AdminPopupSheetState extends ConsumerState<AdminPopupSheet> {
               Expanded(
                 flex: 2,
                 child: FilledButton.icon(
-                  onPressed: () {
-                    launchUrl(
-                      Uri.parse('${AppConfig.apiBaseUrl}/admin'),
-                      mode: LaunchMode.externalApplication,
-                    );
+                  onPressed: () async {
+                    final safe = RustCore.instance.validateUrl('${AppConfig.apiBaseUrl}/admin');
+                    if (safe == null) return;
+                    try {
+                      await launchUrl(
+                        Uri.parse(safe),
+                        mode: LaunchMode.externalApplication,
+                      );
+                    } catch (_) {}
                   },
                   icon: const Icon(Icons.open_in_new_rounded, size: 18),
                   label: const Text('Buka Panel Web'),

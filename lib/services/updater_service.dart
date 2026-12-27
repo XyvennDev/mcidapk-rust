@@ -56,7 +56,7 @@ class UpdaterService {
 
     final apkUrl = (w['downloadUrl'] ??
             w['apkUrl'] ??
-            'https://github.com/${AppConfig.githubRepo}/releases/latest/download/${AppConfig.apkAssetName}')
+            'https://github.com/${AppConfig.githubRepo}/releases/download/v$remoteVer/mcidhub-v$remoteVer.apk')
         .toString();
     if (RustCore.instance.validateUrl(apkUrl) == null) return null;
 
@@ -65,7 +65,7 @@ class UpdaterService {
       tagName: 'v$remoteVer',
       notes: (w['changelog'] ?? w['notes'] ?? w['body'] ?? 'Pembaruan performa dan stabilitas.').toString(),
       apkUrl: apkUrl,
-      checksumUrl: 'https://github.com/${AppConfig.githubRepo}/releases/latest/download/${AppConfig.apkChecksumAssetName}',
+      checksumUrl: 'https://github.com/${AppConfig.githubRepo}/releases/download/v$remoteVer/mcidhub-v$remoteVer.apk.sha256',
       sizeBytes: (w['sizeBytes'] is num) ? (w['sizeBytes'] as num).toInt() : 0,
     );
   }
@@ -85,7 +85,7 @@ class UpdaterService {
     Map<String, dynamic>? shaAsset;
     for (final a in assets) {
       final name = (a['name'] ?? '').toString().toLowerCase();
-      if (name == AppConfig.apkAssetName.toLowerCase() || name.endsWith('.apk')) {
+      if (name == 'mcidhub-v${remoteVer.toLowerCase()}.apk' || name.endsWith('.apk')) {
         apkAsset ??= a;
       }
       if (name.endsWith('.sha256')) {
