@@ -308,9 +308,9 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
                           label: const Text('Aman'),
                         ),
                       if (it.featured)
-                        Chip(
-                          avatar: const Icon(Icons.auto_awesome_rounded, size: 16),
-                          label: const Text('Unggulan'),
+                        const Chip(
+                          avatar: Icon(Icons.auto_awesome_rounded, size: 16),
+                          label: Text('Unggulan'),
                         ),
                     ],
                   ),

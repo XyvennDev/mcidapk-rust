@@ -21,11 +21,11 @@ class MainShell extends ConsumerStatefulWidget {
 class _MainShellState extends ConsumerState<MainShell> {
   int _index = 0;
 
-  static const _pages = [
-    HomeScreen(),
-    ExploreScreen(),
-    CommunityScreen(),
-    ProfileScreen(),
+  late final List<Widget> _pages = [
+    HomeScreen(onOpenExplore: () => _selectTab(1)),
+    const ExploreScreen(),
+    const CommunityScreen(),
+    const ProfileScreen(),
   ];
 
   static const _navItems = [
