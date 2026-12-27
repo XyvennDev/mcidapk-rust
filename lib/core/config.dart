@@ -8,8 +8,6 @@ class AppConfig {
   static const String githubRepo = 'XyvennDev/mcidapk-rust';
   static const String githubLatestReleaseApi =
       'https://api.github.com/repos/$githubRepo/releases/latest';
-  static const String apkAssetName = 'mcidhub-latest.apk';
-  static const String apkChecksumAssetName = 'mcidhub-latest.apk.sha256';
   static const List<String> categories = [
     'Semua',
     'Addon',
@@ -19,4 +17,20 @@ class AppConfig {
     'Aplikasi',
     'Link',
   ];
+
+  /// Resolves relative paths like `/uploads/...` against [apiBaseUrl].
+  /// Returns empty string for empty or clearly invalid schemes.
+  static String resolveUrl(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return '';
+    if (trimmed.startsWith('data:image/')) return trimmed;
+    if (trimmed.startsWith('//')) return 'https:$trimmed';
+    if (trimmed.startsWith('/')) return '$apiBaseUrl$trimmed';
+    final lower = trimmed.toLowerCase();
+    if (lower.startsWith('https://')) return trimmed;
+    if (lower.startsWith('http://')) {
+      return 'https://${trimmed.substring(7)}';
+    }
+    return '';
+  }
 }

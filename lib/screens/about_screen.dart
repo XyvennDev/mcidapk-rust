@@ -54,7 +54,16 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
   }
 
   Future<void> _openUrl(String url) async {
-    await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+    final safe = RustCore.instance.validateUrl(url);
+    if (safe == null) return;
+    try {
+      await launchUrl(Uri.parse(safe), mode: LaunchMode.externalApplication);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Tidak dapat membuka tautan.')),
+      );
+    }
   }
 
   @override

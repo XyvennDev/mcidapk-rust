@@ -1,3 +1,5 @@
+import '../core/config.dart';
+
 class McidItem {
   const McidItem({
     required this.id,
@@ -16,6 +18,10 @@ class McidItem {
     required this.featured,
     required this.safeVerified,
     required this.authorName,
+    this.authorAvatar = '',
+    this.authorRole = 'member',
+    this.authorVerifiedBadge = 'none',
+    this.authorLevel = 1,
     required this.tags,
     required this.link,
     required this.raw,
@@ -37,6 +43,10 @@ class McidItem {
   final bool featured;
   final bool safeVerified;
   final String authorName;
+  final String authorAvatar;
+  final String authorRole;
+  final String authorVerifiedBadge;
+  final int authorLevel;
   final List<String> tags;
   final String link;
   final Map<String, dynamic> raw;
@@ -73,6 +83,18 @@ class McidItem {
       featured: json['featured'] == true,
       safeVerified: json['safeVerified'] == true,
       authorName: (json['author'] ?? json['authorUsername'] ?? json['creator'] ?? 'Mcid Hub').toString(),
+      authorAvatar: AppConfig.resolveUrl(
+        (json['authorInfo'] is Map ? json['authorInfo']['avatar'] : null)?.toString() ??
+            (json['authorAvatar'] ?? json['avatar'] ?? '').toString(),
+      ),
+      authorRole: (json['authorInfo'] is Map ? json['authorInfo']['role'] : null)?.toString() ??
+          (json['authorRole'] ?? 'member').toString(),
+      authorVerifiedBadge:
+          (json['authorInfo'] is Map ? json['authorInfo']['verifiedBadge'] : null)?.toString() ??
+              (json['verifiedBadge'] ?? 'none').toString(),
+      authorLevel: (json['authorInfo'] is Map && json['authorInfo']['level'] is num)
+          ? (json['authorInfo']['level'] as num).toInt()
+          : 1,
       tags: toStrList(json['tags']),
       link: dlLink,
       raw: json,
@@ -87,6 +109,8 @@ class McidUser {
     required this.displayName,
     required this.role,
     this.avatar = '',
+    this.verifiedBadge = 'none',
+    this.level = 1,
   });
 
   final String id;
@@ -94,15 +118,19 @@ class McidUser {
   final String displayName;
   final String role;
   final String avatar;
+  final String verifiedBadge;
+  final int level;
 
   factory McidUser.fromJson(Map<String, dynamic> json) {
-    final av = (json['avatar'] ?? json['foto'] ?? json['photoUrl'] ?? json['pp'] ?? '').toString().trim();
+    final rawAv = (json['avatar'] ?? json['foto'] ?? json['photoUrl'] ?? json['pp'] ?? '').toString();
     return McidUser(
       id: (json['id'] ?? '').toString(),
       username: (json['username'] ?? '').toString(),
       displayName: (json['nama'] ?? json['displayName'] ?? json['username'] ?? '').toString(),
       role: (json['role'] ?? 'member').toString(),
-      avatar: av,
+      avatar: AppConfig.resolveUrl(rawAv),
+      verifiedBadge: (json['verifiedBadge'] ?? json['verified_badge'] ?? 'none').toString(),
+      level: json['level'] is num ? (json['level'] as num).toInt() : 1,
     );
   }
 }
@@ -148,6 +176,8 @@ class ChatMessage {
     required this.waktu,
     required this.role,
     this.avatar = '',
+    this.verifiedBadge = 'none',
+    this.level = 1,
     this.createdAtMs = 0,
     this.replyToId = '',
     this.replyToName = '',
@@ -160,6 +190,8 @@ class ChatMessage {
   final String waktu;
   final String role;
   final String avatar;
+  final String verifiedBadge;
+  final int level;
   final int createdAtMs;
   final String replyToId;
   final String replyToName;
@@ -180,7 +212,9 @@ class ChatMessage {
     final created = json['createdAt'];
     final createdMs = created is num ? created.toInt() : int.tryParse(created?.toString() ?? '') ?? 0;
     final timeLabel = rawTime.isNotEmpty ? rawTime : formatWibTime(createdMs);
-    final av = (json['avatar'] ?? json['foto'] ?? json['photoUrl'] ?? json['pp'] ?? '').toString().trim();
+    final av = AppConfig.resolveUrl(
+      (json['avatar'] ?? json['foto'] ?? json['photoUrl'] ?? json['pp'] ?? '').toString(),
+    );
 
     final replyObj = json['replyTo'];
     final rId = replyObj is Map
@@ -200,6 +234,8 @@ class ChatMessage {
       waktu: timeLabel,
       role: (json['role'] ?? 'member').toString(),
       avatar: av,
+      verifiedBadge: (json['verifiedBadge'] ?? json['verified_badge'] ?? 'none').toString(),
+      level: json['level'] is num ? (json['level'] as num).toInt() : 1,
       createdAtMs: createdMs,
       replyToId: rId,
       replyToName: rName,

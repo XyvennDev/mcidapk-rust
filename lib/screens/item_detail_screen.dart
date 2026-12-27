@@ -8,6 +8,7 @@ import '../core/rust_bridge.dart';
 import '../models/models.dart';
 import '../state/providers.dart';
 import '../widgets/smart_image.dart';
+import '../widgets/user_badges.dart';
 
 class ItemDetailScreen extends ConsumerStatefulWidget {
   const ItemDetailScreen({super.key, required this.item});
@@ -358,14 +359,31 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
                   const SizedBox(height: 12),
                   Card(
                     child: ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor: cs.primaryContainer,
-                        child: Text(
-                          it.authorName.isNotEmpty ? it.authorName[0].toUpperCase() : 'M',
-                          style: TextStyle(fontWeight: FontWeight.w900, color: cs.onPrimaryContainer),
-                        ),
+                      leading: it.authorAvatar.isNotEmpty
+                          ? ClipOval(
+                              child: SizedBox(
+                                width: 42,
+                                height: 42,
+                                child: SmartImage(url: it.authorAvatar, fit: BoxFit.cover),
+                              ),
+                            )
+                          : CircleAvatar(
+                              backgroundColor: cs.primaryContainer,
+                              child: Text(
+                                it.authorName.isNotEmpty ? it.authorName[0].toUpperCase() : 'M',
+                                style: TextStyle(fontWeight: FontWeight.w900, color: cs.onPrimaryContainer),
+                              ),
+                            ),
+                      title: Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 5,
+                        runSpacing: 4,
+                        children: [
+                          Text(it.authorName, style: const TextStyle(fontWeight: FontWeight.w800)),
+                          VerifiedCheck(badge: it.authorVerifiedBadge, size: 15),
+                          RolePill(role: it.authorRole),
+                        ],
                       ),
-                      title: Text(it.authorName, style: const TextStyle(fontWeight: FontWeight.w800)),
                       subtitle: const Text('Kreator di Mcid Hub'),
                       trailing: TextButton.icon(
                         onPressed: _openReportModal,

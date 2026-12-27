@@ -9,6 +9,7 @@ import '../widgets/auth_sheet.dart';
 import '../widgets/modern_icons.dart';
 import '../widgets/skeletons.dart';
 import '../widgets/smart_image.dart';
+import '../widgets/user_badges.dart';
 
 class CommunityScreen extends ConsumerStatefulWidget {
   const CommunityScreen({super.key});
@@ -446,6 +447,10 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
                                                                 ),
                                                               ),
                                                             ),
+                                                          ],
+                                                          if (VerifiedCheck.colorFor(m.verifiedBadge) != null) ...[
+                                                            const SizedBox(width: 4),
+                                                            VerifiedCheck(badge: m.verifiedBadge, size: 13),
                                                           ],
                                                         ],
                                                       ),

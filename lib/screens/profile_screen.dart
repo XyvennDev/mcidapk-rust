@@ -4,12 +4,14 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/config.dart';
+import '../core/rust_bridge.dart';
 import '../models/models.dart';
 import '../state/providers.dart';
 import '../widgets/admin_popup.dart';
 import '../widgets/auth_sheet.dart';
 import '../widgets/modern_icons.dart';
 import '../widgets/smart_image.dart';
+import '../widgets/user_badges.dart';
 import 'bookmarks_screen.dart';
 import 'settings_screen.dart';
 import 'studio_screen.dart';
@@ -128,9 +130,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         onPressed: busy
                             ? null
                             : () async {
+                                final rawAvatar = ctrl.text.trim();
+                                if (rawAvatar.isNotEmpty &&
+                                    RustCore.instance.validateUrl(AppConfig.resolveUrl(rawAvatar)) == null) {
+                                  ScaffoldMessenger.of(ctx).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('URL foto profil harus memakai HTTPS yang valid.'),
+                                    ),
+                                  );
+                                  return;
+                                }
                                 setModalState(() => busy = true);
                                 try {
-                                  await ref.read(apiClientProvider).updateAvatar(ctrl.text);
+                                  await ref.read(apiClientProvider).updateAvatar(rawAvatar);
                                   if (ctx.mounted) Navigator.pop(ctx, true);
                                 } catch (e) {
                                   if (!ctx.mounted) return;
@@ -360,9 +372,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                user.displayName,
-                                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                              Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 6,
+                                runSpacing: 4,
+                                children: [
+                                  Text(
+                                    user.displayName,
+                                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                                  ),
+                                  VerifiedCheck(badge: user.verifiedBadge, size: 17),
+                                ],
                               ),
                               const SizedBox(height: 4),
                               Row(

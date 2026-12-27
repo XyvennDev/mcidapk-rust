@@ -106,17 +106,34 @@ class UpdaterService {
     );
   }
 
-  /// Downloads APK into app cache/updates/, verifies SHA-256 via Rust core when available.
+  Future<Directory> _getUpdatesDir() async {
+    try {
+      final nativePath = await _channel.invokeMethod<String>('getUpdatesCacheDir');
+      if (nativePath != null && nativePath.trim().isNotEmpty) {
+        final dir = Directory(nativePath);
+        if (!dir.existsSync()) dir.createSync(recursive: true);
+        return dir;
+      }
+    } catch (_) {
+      // Fallback for non-Android test environments only
+    }
+    final fallback = Directory('${Directory.systemTemp.parent.path}/cache/updates');
+    if (!fallback.existsSync()) fallback.createSync(recursive: true);
+    return fallback;
+  }
+
+  /// Downloads APK into app cache/updates/ and strictly verifies SHA-256 (fail-closed).
   Future<String> downloadAndVerify(
     ReleaseInfo info, {
     required void Function(double progress, String status) onProgress,
   }) async {
-    onProgress(0.02, 'Menyiapkan unduhan...');
-    final updateDir = Directory('${Directory.systemTemp.parent.path}/cache/updates');
-    if (!updateDir.existsSync()) {
-      updateDir.createSync(recursive: true);
+    if (RustCore.instance.validateUrl(info.apkUrl) == null) {
+      throw Exception('URL unduhan update tidak valid atau tidak aman.');
     }
-    final apkFile = File('${updateDir.path}/mcidhub-v${info.version}.apk');
+    onProgress(0.02, 'Menyiapkan unduhan...');
+    final updateDir = await _getUpdatesDir();
+    final safeVersion = info.version.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+    final apkFile = File('${updateDir.path}/mcidhub-v$safeVersion.apk');
     if (apkFile.existsSync()) {
       apkFile.deleteSync();
     }
@@ -131,20 +148,28 @@ class UpdaterService {
       },
     );
 
-    if (info.checksumUrl != null && RustCore.instance.validateUrl(info.checksumUrl!) != null) {
-      onProgress(1.0, 'Memverifikasi SHA-256 via Rust...');
-      try {
-        final res = await _dio.get<String>(info.checksumUrl!);
-        final expected = (res.data ?? '').trim().split(RegExp(r'\s+')).first.toLowerCase();
-        final actual = RustCore.instance.sha256File(apkFile.path).toLowerCase();
-        if (expected.length == 64 && actual.length == 64 && expected != actual) {
-          apkFile.deleteSync();
-          throw Exception('Verifikasi SHA-256 gagal. File update dibatalkan demi keamanan.');
-        }
-      } catch (e) {
-        if (e.toString().contains('SHA-256 gagal')) rethrow;
-        // If optional checksum file cannot be downloaded, proceed safely
-      }
+    if (info.checksumUrl == null ||
+        RustCore.instance.validateUrl(info.checksumUrl!) == null) {
+      if (apkFile.existsSync()) apkFile.deleteSync();
+      throw Exception('File verifikasi SHA-256 tidak tersedia. Update dibatalkan demi keamanan.');
+    }
+
+    onProgress(1.0, 'Memverifikasi SHA-256 via Rust...');
+    final res = await _dio.get<String>(info.checksumUrl!);
+    final expected = (res.data ?? '').trim().split(RegExp(r'\s+')).first.toLowerCase();
+    final isHex64 = RegExp(r'^[0-9a-f]{64}$');
+    if (!isHex64.hasMatch(expected)) {
+      if (apkFile.existsSync()) apkFile.deleteSync();
+      throw Exception('Checksum SHA-256 rusak atau tidak valid. Update dibatalkan.');
+    }
+    final actual = RustCore.instance.sha256File(apkFile.path).toLowerCase();
+    if (!isHex64.hasMatch(actual)) {
+      if (apkFile.existsSync()) apkFile.deleteSync();
+      throw Exception('Modul verifikasi keamanan Rust gagal membaca file APK.');
+    }
+    if (expected != actual) {
+      if (apkFile.existsSync()) apkFile.deleteSync();
+      throw Exception('Verifikasi SHA-256 gagal. File update dibatalkan demi keamanan.');
     }
 
     return apkFile.path;

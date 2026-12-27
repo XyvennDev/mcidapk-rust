@@ -19,25 +19,39 @@ class SmartImage extends StatelessWidget {
   final String category;
   final BoxFit fit;
 
+  static const int _maxBase64Chars = 2 * 1024 * 1024; // ~1.5 MB decoded cap
+
   static String? normalizeUrl(String raw) {
     final trimmed = raw.trim();
     if (trimmed.isEmpty) return null;
-    if (trimmed.startsWith('data:image/')) return trimmed;
-    if (trimmed.startsWith('//')) return 'https:$trimmed';
-    if (trimmed.startsWith('/')) return '${AppConfig.apiBaseUrl}$trimmed';
-    if (trimmed.startsWith('http://')) {
-      return trimmed.replaceFirst('http://', 'https://');
+    final lower = trimmed.toLowerCase();
+    if (lower.startsWith('data:image/')) {
+      if (lower.startsWith('data:image/svg')) return null;
+      return trimmed;
     }
-    if (trimmed.startsWith('https://')) return trimmed;
-    if (!trimmed.contains(' ')) return '${AppConfig.apiBaseUrl}/$trimmed';
-    return null;
+    // Reject dangerous or non-web schemes explicitly
+    if (lower.contains('://') && !lower.startsWith('https://') && !lower.startsWith('http://')) {
+      return null;
+    }
+    if (lower.startsWith('javascript:') ||
+        lower.startsWith('vbscript:') ||
+        lower.startsWith('data:') ||
+        lower.startsWith('blob:')) {
+      return null;
+    }
+    final resolved = AppConfig.resolveUrl(trimmed);
+    return resolved.isEmpty ? null : resolved;
   }
 
   static Uint8List? _decodeDataUri(String dataUri) {
+    if (dataUri.length > _maxBase64Chars) return null;
+    final lower = dataUri.toLowerCase();
+    if (lower.startsWith('data:image/svg')) return null;
     final idx = dataUri.indexOf(',');
     if (idx == -1) return null;
     try {
       final b64 = dataUri.substring(idx + 1).replaceAll(RegExp(r'\s+'), '');
+      if (b64.length > _maxBase64Chars) return null;
       return base64Decode(b64);
     } catch (_) {
       return null;

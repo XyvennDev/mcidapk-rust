@@ -110,15 +110,28 @@ class MainActivity : FlutterActivity() {
                         } catch (_: Exception) {}
                         result.success(true)
                     }
+                    "getUpdatesCacheDir" -> {
+                        val dir = File(cacheDir, "updates")
+                        if (!dir.exists()) dir.mkdirs()
+                        result.success(dir.absolutePath)
+                    }
                     "installApk" -> {
                         val path = call.argument<String>("path")
                         if (path.isNullOrBlank()) {
                             result.error("INVALID_PATH", "Path APK kosong.", null)
                             return@setMethodCallHandler
                         }
+                        val allowedDir = File(cacheDir, "updates")
+                        if (!allowedDir.exists()) allowedDir.mkdirs()
                         val file = File(path)
                         if (!file.exists()) {
                             result.error("FILE_NOT_FOUND", "File APK tidak ditemukan.", null)
+                            return@setMethodCallHandler
+                        }
+                        val canonicalDir = allowedDir.canonicalPath + File.separator
+                        val canonicalFile = file.canonicalPath
+                        if (!canonicalFile.startsWith(canonicalDir) || !canonicalFile.lowercase().endsWith(".apk")) {
+                            result.error("INVALID_PATH", "Lokasi file APK tidak diizinkan.", null)
                             return@setMethodCallHandler
                         }
                         try {

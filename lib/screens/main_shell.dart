@@ -38,7 +38,10 @@ class _MainShellState extends ConsumerState<MainShell> {
   @override
   void initState() {
     super.initState();
-    Future.microtask(_checkStartupUpdate);
+    Future.microtask(() {
+      ref.invalidate(currentUserProvider);
+      _checkStartupUpdate();
+    });
   }
 
   Future<void> _checkStartupUpdate() async {

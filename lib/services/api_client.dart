@@ -13,7 +13,7 @@ class ApiClient {
             receiveTimeout: const Duration(seconds: 15),
             headers: const {
               'Accept': 'application/json',
-              'User-Agent': 'McidHub-APK/1.0.7 (Android)',
+              'User-Agent': 'McidHub-APK/1.0.8 (Android)',
               'X-Mcid-Client': 'android-apk',
             },
           ),
@@ -30,9 +30,38 @@ class ApiClient {
         onResponse: (response, handler) async {
           final setCookies = response.headers['set-cookie'];
           if (setCookies != null && setCookies.isNotEmpty) {
-            final parsed = setCookies.map((c) => c.split(';').first).join('; ');
-            if (parsed.isNotEmpty) {
-              await _store.saveSessionCookie(parsed);
+            final existingRaw = await _store.readSessionCookie() ?? '';
+            final jar = <String, String>{};
+            for (final part in existingRaw.split(';')) {
+              final eq = part.indexOf('=');
+              if (eq > 0) {
+                final k = part.substring(0, eq).trim();
+                final v = part.substring(eq + 1).trim();
+                if (k.isNotEmpty && v.isNotEmpty) jar[k] = v;
+              }
+            }
+            for (final rawHeader in setCookies) {
+              final segments = rawHeader.split(';');
+              final pair = segments.first.trim();
+              final eq = pair.indexOf('=');
+              if (eq <= 0) continue;
+              final name = pair.substring(0, eq).trim();
+              final value = pair.substring(eq + 1).trim();
+              final attrs = segments.skip(1).map((s) => s.trim().toLowerCase());
+              final expired = attrs.any(
+                (a) => a == 'max-age=0' || a.startsWith('max-age=-'),
+              );
+              if (expired || value.isEmpty) {
+                jar.remove(name);
+              } else {
+                jar[name] = value;
+              }
+            }
+            final merged = jar.entries.map((e) => '${e.key}=${e.value}').join('; ');
+            if (merged.isEmpty) {
+              await _store.clearSessionCookie();
+            } else {
+              await _store.saveSessionCookie(merged);
             }
           }
           handler.next(response);

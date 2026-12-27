@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/config.dart';
+import '../core/rust_bridge.dart';
 import '../state/providers.dart';
 
 class AdminPopupSheet extends ConsumerStatefulWidget {

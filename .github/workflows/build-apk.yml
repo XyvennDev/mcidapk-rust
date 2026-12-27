@@ -56,6 +56,9 @@ jobs:
           keyPassword=$KEY_PASS
           EOF
             echo "Release keystore configured — updates will install smoothly without signature conflicts."
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 not set on release tag! Aborting to prevent signature mismatch."
+            exit 1
           else
             echo "::warning::ANDROID_KEYSTORE_BASE64 not set! Falling back to ephemeral debug keystore."
           fi

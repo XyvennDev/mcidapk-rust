@@ -63,7 +63,13 @@ class MarkdownChangelog extends StatelessWidget {
           spans.add(WidgetSpan(
             alignment: PlaceholderAlignment.middle,
             child: InkWell(
-              onTap: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
+              onTap: () async {
+                    final safe = RustCore.instance.validateUrl(url);
+                    if (safe == null) return;
+                    try {
+                      await launchUrl(Uri.parse(safe), mode: LaunchMode.externalApplication);
+                    } catch (_) {}
+                  },
               child: Text(
                 label,
                 style: base.copyWith(
@@ -205,7 +211,13 @@ class MarkdownChangelog extends StatelessWidget {
             minimumSize: Size.zero,
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           ),
-          onPressed: () => launchUrl(Uri.parse(compareUrl), mode: LaunchMode.externalApplication),
+          onPressed: () async {
+                  final safe = RustCore.instance.validateUrl(compareUrl);
+                  if (safe == null) return;
+                  try {
+                    await launchUrl(Uri.parse(safe), mode: LaunchMode.externalApplication);
+                  } catch (_) {}
+                },
           icon: const Icon(Icons.open_in_new_rounded, size: 14),
           label: const Text('Lihat perbandingan versi di GitHub', style: TextStyle(fontSize: 11.5)),
         ),

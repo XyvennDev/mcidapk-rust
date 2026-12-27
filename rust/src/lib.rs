@@ -35,7 +35,7 @@ fn into_c_string(s: String) -> *mut c_char {
 /// Core version string for diagnostics.
 #[unsafe(no_mangle)]
 pub extern "C" fn mcid_core_version() -> *mut c_char {
-    into_c_string("1.1.0-rust".to_owned())
+    into_c_string("1.2.0-rust".to_owned())
 }
 
 /// Compute lowercase hex SHA-256 of a local file using buffered streaming I/O.
@@ -74,25 +74,55 @@ pub extern "C" fn mcid_validate_url(url_ptr: *const c_char) -> *mut c_char {
     into_c_string(validate_url(&raw).unwrap_or_default())
 }
 
+fn is_blocked_host(host_no_port: &str) -> bool {
+    let h = host_no_port.trim_matches(['[', ']']);
+    if h == "localhost"
+        || h.ends_with(".localhost")
+        || h.ends_with(".local")
+        || h == "::1"
+        || h == "0.0.0.0"
+    {
+        return true;
+    }
+    if let Ok(ip) = h.parse::<std::net::Ipv4Addr>() {
+        return ip.is_loopback()
+            || ip.is_private()
+            || ip.is_link_local()
+            || ip.is_unspecified()
+            || ip.is_multicast();
+    }
+    if let Ok(ip) = h.parse::<std::net::Ipv6Addr>() {
+        return ip.is_loopback() || ip.is_unspecified() || ip.is_multicast();
+    }
+    false
+}
+
 pub fn validate_url(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() || trimmed.len() > 2048 {
         return None;
     }
-    // Reject control chars or whitespace inside URL
-    if trimmed.chars().any(|c| c.is_control() || c.is_whitespace()) {
+    // Reject control chars, whitespace, or backslash tricks
+    if trimmed
+        .chars()
+        .any(|c| c.is_control() || c.is_whitespace() || c == '\\')
+    {
         return None;
     }
     let lower = trimmed.to_ascii_lowercase();
-    let rest = if let Some(r) = lower.strip_prefix("https://") {
-        r
-    } else if let Some(r) = lower.strip_prefix("http://") {
-        r
-    } else {
+    let rest = lower.strip_prefix("https://")?;
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.is_empty() || authority.contains('@') {
         return None;
-    };
-    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
-    if host.is_empty() || !host.contains('.') || host.starts_with('.') || host.ends_with('.') {
+    }
+    let host = authority.split(':').next().unwrap_or("");
+    if host.is_empty()
+        || !host.contains('.')
+        || host.starts_with('.')
+        || host.ends_with('.')
+        || host.contains("..")
+        || is_blocked_host(host)
+    {
         return None;
     }
     Some(trimmed.to_owned())

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/config.dart';
+import '../core/rust_bridge.dart';
 import '../models/models.dart';
 import '../state/providers.dart';
 import '../widgets/modern_icons.dart';
@@ -33,19 +34,24 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
       final me = ref.read(currentUserProvider).value;
       final all = await api.fetchStudioItems();
       if (!mounted) return;
-      if (me == null) {
+      final allowedRole = me != null &&
+          const {'creator', 'admin', 'coadmin', 'moderator'}
+              .contains(me.role.trim().toLowerCase());
+      if (!allowedRole) {
         setState(() => _items = const []);
       } else {
-        final isStaff =
-            me.role == 'admin' || me.role == 'coadmin' || me.role == 'moderator';
+        final myUser = me.username.trim().toLowerCase();
+        final myName = me.displayName.trim().toLowerCase();
         setState(() {
-          _items = isStaff
-              ? all
-              : all
-                  .where((it) =>
-                      it.authorName.toLowerCase() == me.username.toLowerCase() ||
-                      it.authorName.toLowerCase() == me.displayName.toLowerCase())
-                  .toList();
+          _items = all.where((it) {
+            final aName = it.authorName.trim().toLowerCase();
+            final aUser = (it.raw['authorUsername'] ?? it.raw['author'] ?? '')
+                .toString()
+                .trim()
+                .toLowerCase();
+            return (myUser.isNotEmpty && (aUser == myUser || aName == myUser)) ||
+                (myName.isNotEmpty && aName == myName);
+          }).toList();
         });
       }
     } catch (e) {
@@ -184,10 +190,29 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                   onPressed: saving
                       ? null
                       : () async {
-                          if (titleCtrl.text.trim().isEmpty || linkCtrl.text.trim().isEmpty) {
+                          final rawLink = linkCtrl.text.trim();
+                          final rawImg = imgCtrl.text.trim();
+                          if (titleCtrl.text.trim().isEmpty || rawLink.isEmpty) {
                             ScaffoldMessenger.of(ctx).showSnackBar(
                               const SnackBar(
                                 content: Text('Judul dan Link Download wajib diisi.'),
+                              ),
+                            );
+                            return;
+                          }
+                          if (RustCore.instance.validateUrl(rawLink) == null) {
+                            ScaffoldMessenger.of(ctx).showSnackBar(
+                              const SnackBar(
+                                content: Text('Link Download harus memakai HTTPS yang valid.'),
+                              ),
+                            );
+                            return;
+                          }
+                          if (rawImg.isNotEmpty &&
+                              RustCore.instance.validateUrl(AppConfig.resolveUrl(rawImg)) == null) {
+                            ScaffoldMessenger.of(ctx).showSnackBar(
+                              const SnackBar(
+                                content: Text('URL Gambar Cover harus memakai HTTPS yang valid.'),
                               ),
                             );
                             return;
@@ -277,6 +302,37 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final me = ref.watch(currentUserProvider).value;
+    final canAccess = me != null &&
+        const {'creator', 'admin', 'coadmin', 'moderator'}
+            .contains(me.role.trim().toLowerCase());
+    if (!canAccess) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Studio Kreator')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.lock_outline_rounded, size: 52, color: cs.onSurfaceVariant),
+                const SizedBox(height: 14),
+                const Text(
+                  'Akses Khusus Kreator',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Akun kamu belum memiliki role Kreator. Hubungi admin di Mcid Hub untuk mengajukan akses upload.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 13.5, color: cs.onSurfaceVariant),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     final totalDownloads = _items.fold<int>(0, (acc, it) => acc + it.downloads);
     final rated = _items.where((it) => it.ratingCount > 0).toList();
     final avgRating = rated.isEmpty
