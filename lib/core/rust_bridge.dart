@@ -89,10 +89,10 @@ class RustCore {
     }
   }
 
-  /// Strictly validates external URL (only https:// or http:// with valid host).
+  /// Strictly validates external URL (HTTPS only, public host, no userinfo).
   String? validateUrl(String rawUrl) {
     final trimmed = rawUrl.trim();
-    if (trimmed.isEmpty) return null;
+    if (trimmed.isEmpty || trimmed.length > 2048) return null;
     if (_available) {
       final p = trimmed.toNativeUtf8();
       try {
@@ -102,10 +102,28 @@ class RustCore {
         calloc.free(p);
       }
     }
+    if (trimmed.contains('\\') || RegExp(r'[\s\x00-\x1f]').hasMatch(trimmed)) {
+      return null;
+    }
     final uri = Uri.tryParse(trimmed);
-    if (uri == null) return null;
-    if (uri.scheme != 'https' && uri.scheme != 'http') return null;
-    if (uri.host.isEmpty || !uri.host.contains('.')) return null;
+    if (uri == null || uri.scheme.toLowerCase() != 'https') return null;
+    if (uri.userInfo.isNotEmpty) return null;
+    final host = uri.host.toLowerCase();
+    if (host.isEmpty ||
+        !host.contains('.') ||
+        host.startsWith('.') ||
+        host.endsWith('.') ||
+        host.contains('..') ||
+        host == 'localhost' ||
+        host.endsWith('.localhost') ||
+        host.endsWith('.local') ||
+        host == '127.0.0.1' ||
+        host == '0.0.0.0' ||
+        host.startsWith('10.') ||
+        host.startsWith('192.168.') ||
+        RegExp(r'^172\.(1[6-9]|2\d|3[0-1])\.').hasMatch(host)) {
+      return null;
+    }
     return trimmed;
   }
 

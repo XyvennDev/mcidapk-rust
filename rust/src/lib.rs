@@ -271,7 +271,10 @@ mod tests {
     #[test]
     fn test_validate_url_security() {
         assert!(validate_url("https://hub.mcid.web.id/download").is_some());
-        assert!(validate_url("http://example.com/file.mcaddon").is_some());
+        assert!(validate_url("http://example.com/file.mcaddon").is_none());
+        assert!(validate_url("https://hub.mcid.web.id@evil.example/x").is_none());
+        assert!(validate_url("https://127.0.0.1/admin").is_none());
+        assert!(validate_url("https://192.168.1.1/test").is_none());
         assert!(validate_url("javascript:alert(1)").is_none());
         assert!(validate_url("file:///etc/passwd").is_none());
         assert!(validate_url("intent://scan/#Intent;end").is_none());
