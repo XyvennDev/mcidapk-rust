@@ -71,7 +71,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
     try {
       final url = await ref.read(apiClientProvider).requestDownloadUrl(widget.item.id, item: widget.item);
       if (url == null) throw Exception('Link download tidak tersedia.');
-      final safeUrl = RustCore.instance.validateUrl(url);
+      final safeUrl = RustCore.instance.validateUrl(AppConfig.resolveUrl(url));
       if (safeUrl == null) {
         throw Exception('URL download ditolak oleh validator keamanan Rust.');
       }
@@ -538,14 +538,21 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
 
   Widget _statCol(IconData icon, Color color, String value, String label) {
     return Expanded(
-      child: Column(
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 3),
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Column(
         children: [
           Icon(icon, size: 18, color: color),
           const SizedBox(height: 4),
           Text(value, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
           Text(label, style: const TextStyle(fontSize: 10, color: Colors.grey)),
         ],
-      ),
+      )),
     );
   }
 }

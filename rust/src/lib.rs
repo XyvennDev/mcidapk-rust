@@ -35,7 +35,7 @@ fn into_c_string(s: String) -> *mut c_char {
 /// Core version string for diagnostics.
 #[unsafe(no_mangle)]
 pub extern "C" fn mcid_core_version() -> *mut c_char {
-    into_c_string("1.2.0-rust".to_owned())
+    into_c_string("1.3.0-rust".to_owned())
 }
 
 /// Compute lowercase hex SHA-256 of a local file using buffered streaming I/O.
@@ -93,6 +93,16 @@ fn is_blocked_host(host_no_port: &str) -> bool {
     }
     if let Ok(ip) = h.parse::<std::net::Ipv6Addr>() {
         return ip.is_loopback() || ip.is_unspecified() || ip.is_multicast();
+    }
+    // Reject alternate IPv4 forms (e.g. 127.1, 0x7f.0.0.1, 0177.0.0.1, decimal IP)
+    let parts: Vec<&str> = h.split('.').collect();
+    if parts.iter().all(|p| {
+        !p.is_empty()
+            && (p.chars().all(|c| c.is_ascii_digit())
+                || p.starts_with("0x")
+                || p.starts_with("0X"))
+    }) {
+        return true;
     }
     false
 }
@@ -167,10 +177,54 @@ pub extern "C" fn mcid_rank_items(
     into_c_string(out)
 }
 
-pub fn rank_items(items_json: &str, query: &str, category: &str) -> Vec<String> {
-    let Ok(items) = serde_json::from_str::<Vec<RawItem>>(items_json) else {
+fn parse_raw_items_resilient(items_json: &str) -> Vec<RawItem> {
+    let Ok(serde_json::Value::Array(arr)) = serde_json::from_str::<serde_json::Value>(items_json) else {
         return Vec::new();
     };
+    let mut out = Vec::with_capacity(arr.len());
+    for val in arr {
+        let Some(obj) = val.as_object() else { continue; };
+        let Some(id_val) = obj.get("id").filter(|v| !v.is_null()) else { continue; };
+        let id_str = match id_val {
+            serde_json::Value::String(s) if !s.trim().is_empty() => s.clone(),
+            serde_json::Value::Number(n) => n.to_string(),
+            _ => continue,
+        };
+        let get_str = |k: &str| obj.get(k).and_then(|v| v.as_str()).unwrap_or("").to_owned();
+        let downloads = obj
+            .get("downloads")
+            .and_then(|v| v.as_f64())
+            .filter(|d| d.is_finite() && *d > 0.0)
+            .map(|d| d as u64)
+            .unwrap_or(0);
+        let featured = obj.get("featured").and_then(|v| v.as_bool()).unwrap_or(false);
+        let tags = obj
+            .get("tags")
+            .and_then(|v| v.as_array())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|t| t.as_str().map(|s| s.to_owned()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        out.push(RawItem {
+            id: serde_json::Value::String(id_str),
+            judul: get_str("judul"),
+            kategori: get_str("kategori"),
+            desk: get_str("desk"),
+            downloads,
+            featured,
+            tags,
+        });
+    }
+    out
+}
+
+pub fn rank_items(items_json: &str, query: &str, category: &str) -> Vec<String> {
+    let items = parse_raw_items_resilient(items_json);
+    if items.is_empty() {
+        return Vec::new();
+    }
     let q = query.trim().to_lowercase();
     let cat = category.trim().to_lowercase();
     let tokens: Vec<&str> = if q.is_empty() {
@@ -302,5 +356,25 @@ mod tests {
         assert_eq!(ids, vec!["2".to_owned()]);
         let all_addon = rank_items(data, "", "Addon");
         assert_eq!(all_addon, vec!["2".to_owned()]);
+    }
+
+    #[test]
+    fn test_rank_items_resilient_with_malformed_entry() {
+        let data = r#"[
+            {"judul":"No ID","kategori":"Addon"},
+            {"id":"10","judul":"Good Map","kategori":"Map","desk":null,"downloads":-5,"tags":["ok",123]},
+            {"id":"11","judul":"Float DL","kategori":"Map","desk":"Bagus","downloads":12.7}
+        ]"#;
+        let ids = rank_items(data, "", "Map");
+        assert_eq!(ids.len(), 2);
+        assert!(ids.contains(&"10".to_owned()));
+        assert!(ids.contains(&"11".to_owned()));
+    }
+
+    #[test]
+    fn test_validate_url_alternate_loopback() {
+        assert!(validate_url("https://127.1/admin").is_none());
+        assert!(validate_url("https://0x7f.0.0.1/admin").is_none());
+        assert!(validate_url("https://0177.0.0.1/admin").is_none());
     }
 }

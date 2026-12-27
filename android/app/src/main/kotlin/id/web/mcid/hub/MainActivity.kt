@@ -1,11 +1,13 @@
 package id.web.mcid.hub
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -65,6 +67,11 @@ class MainActivity : FlutterActivity() {
                     "showUpdateNotification" -> {
                         try {
                             ensureNotificationChannel()
+                            if (Build.VERSION.SDK_INT >= 33 &&
+                                checkSelfPermission("android.permission.POST_NOTIFICATIONS") != 0
+                            ) {
+                                requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
+                            }
                             val title = call.argument<String>("title") ?: "Mengunduh pembaruan"
                             val body = call.argument<String>("body") ?: ""
                             val progress = call.argument<Int>("progress") ?: 0
@@ -110,6 +117,18 @@ class MainActivity : FlutterActivity() {
                         } catch (_: Exception) {}
                         result.success(true)
                     }
+                    "requestNotificationPermission" -> {
+                        if (Build.VERSION.SDK_INT >= 33) {
+                            val granted = checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+                                PackageManager.PERMISSION_GRANTED
+                            if (!granted) {
+                                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7002)
+                            }
+                            result.success(granted)
+                        } else {
+                            result.success(true)
+                        }
+                    }
                     "getUpdatesCacheDir" -> {
                         val dir = File(cacheDir, "updates")
                         if (!dir.exists()) dir.mkdirs()
@@ -132,6 +151,11 @@ class MainActivity : FlutterActivity() {
                         val canonicalFile = file.canonicalPath
                         if (!canonicalFile.startsWith(canonicalDir) || !canonicalFile.lowercase().endsWith(".apk")) {
                             result.error("INVALID_PATH", "Lokasi file APK tidak diizinkan.", null)
+                            return@setMethodCallHandler
+                        }
+                        val archiveInfo = packageManager.getPackageArchiveInfo(canonicalFile, 0)
+                        if (archiveInfo != null && archiveInfo.packageName != applicationContext.packageName) {
+                            result.error("INVALID_PACKAGE", "Paket APK tidak cocok dengan Mcid Hub.", null)
                             return@setMethodCallHandler
                         }
                         try {

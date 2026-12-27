@@ -41,16 +41,13 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
         setState(() => _items = const []);
       } else {
         final myUser = me.username.trim().toLowerCase();
-        final myName = me.displayName.trim().toLowerCase();
         setState(() {
           _items = all.where((it) {
-            final aName = it.authorName.trim().toLowerCase();
             final aUser = (it.raw['authorUsername'] ?? it.raw['author'] ?? '')
                 .toString()
                 .trim()
                 .toLowerCase();
-            return (myUser.isNotEmpty && (aUser == myUser || aName == myUser)) ||
-                (myName.isNotEmpty && aName == myName);
+            return myUser.isNotEmpty && aUser == myUser;
           }).toList();
         });
       }
@@ -200,7 +197,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                             );
                             return;
                           }
-                          if (RustCore.instance.validateUrl(rawLink) == null) {
+                          if (RustCore.instance.validateUrl(AppConfig.resolveUrl(rawLink)) == null) {
                             ScaffoldMessenger.of(ctx).showSnackBar(
                               const SnackBar(
                                 content: Text('Link Download harus memakai HTTPS yang valid.'),
@@ -209,6 +206,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                             return;
                           }
                           if (rawImg.isNotEmpty &&
+                              !rawImg.startsWith('data:image/') &&
                               RustCore.instance.validateUrl(AppConfig.resolveUrl(rawImg)) == null) {
                             ScaffoldMessenger.of(ctx).showSnackBar(
                               const SnackBar(
@@ -225,11 +223,14 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                               'kategori': kategori,
                               'versi': verCtrl.text.trim(),
                               'ukuran': sizeCtrl.text.trim(),
-                              'link': linkCtrl.text.trim(),
+                              'link': resolvedLink,
                               'gambar': imgCtrl.text.trim(),
                               'desk': deskCtrl.text.trim(),
                               'changelog': logCtrl.text.trim(),
                               'status': status,
+                              if (existing != null) 'screenshots': existing.screenshots,
+                              if (existing != null) 'tags': existing.tags,
+                              if (existing != null) 'compat': existing.compat,
                             };
                             if (existing == null) {
                               await api.createItem(payload);

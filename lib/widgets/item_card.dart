@@ -145,108 +145,75 @@ class ItemCard extends StatelessWidget {
       );
     }
 
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    Widget stat(IconData icon, String value, Color color) => Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            AspectRatio(
-              aspectRatio: 16 / 9,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  SmartImage(url: item.gambar, category: item.kategori),
-                  Positioned.fill(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.transparent,
-                            Colors.black.withValues(alpha: 0.55),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    top: 8,
-                    left: 8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.62),
-                        borderRadius: BorderRadius.circular(99),
-                        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
-                      ),
-                      child: Text(
-                        item.kategori,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (item.featured)
-                    Positioned(
-                      top: 8,
-                      right: 8,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF14B8A6),
-                          borderRadius: BorderRadius.circular(99),
-                        ),
-                        child: const Text(
-                          'UNGGULAN',
-                          style: TextStyle(
-                            color: Colors.black,
-                            fontSize: 9,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
+            Icon(icon, size: 14, color: color),
+            const SizedBox(width: 3),
+            Text(value,
+                style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+          ],
+        );
+
+    return Card(
+      child: AspectRatio(
+        aspectRatio: 16 / 10,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            SmartImage(url: item.gambar, category: item.kategori),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: [0.3, 1],
+                  colors: [Colors.transparent, Color(0xF2050810)],
+                ),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.all(12),
+            Positioned(
+              left: 12,
+              right: 12,
+              bottom: 12,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    item.judul,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                    item.kategori.toUpperCase(),
+                    style: const TextStyle(
+                        color: Color(0xFF5EF2C2), fontSize: 9.5, fontWeight: FontWeight.w900, letterSpacing: 1.2),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 3),
+                  Text(
+                    item.judul,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white, fontSize: 15, height: 1.15, fontWeight: FontWeight.w900),
+                  ),
+                  const SizedBox(height: 6),
                   Row(
                     children: [
-                      Icon(Icons.download_rounded, size: 14, color: cs.primary),
-                      const SizedBox(width: 4),
-                      Text(
-                        '${item.downloads}',
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                      ),
-                      const Spacer(),
-                      if (item.ratingCount > 0) ...[
-                        const Icon(Icons.star_rounded, size: 14, color: Color(0xFFF59E0B)),
-                        const SizedBox(width: 2),
-                        Text(item.ratingAvg.toStringAsFixed(1),
-                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-                      ],
+                      stat(Icons.download_rounded, '${item.downloads}', Colors.white70),
+                      const SizedBox(width: 10),
+                      if (item.ratingCount > 0)
+                        stat(Icons.star_rounded, item.ratingAvg.toStringAsFixed(1), const Color(0xFFFBBF24)),
                     ],
                   ),
                 ],
               ),
             ),
+            if (item.featured)
+              const Positioned(
+                top: 10,
+                right: 10,
+                child: CircleAvatar(
+                  radius: 14,
+                  backgroundColor: Color(0xFF5EF2C2),
+                  child: Icon(Icons.bolt_rounded, size: 18, color: Colors.black),
+                ),
+              ),
+            Material(type: MaterialType.transparency, child: InkWell(onTap: onTap)),
           ],
         ),
       ),

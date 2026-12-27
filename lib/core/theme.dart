@@ -1,83 +1,66 @@
 import 'package:material_ui/material_ui.dart';
 
 class AppTheme {
-  static const Color seed = Color(0xFF14B8A6);
-  static const Color accentEmerald = Color(0xFF10B981);
+  static ThemeData light() => _build(Brightness.light);
+  static ThemeData dark() => _build(Brightness.dark);
 
-  static ThemeData light() {
-    final scheme = ColorScheme.fromSeed(
-      seedColor: seed,
-      brightness: Brightness.light,
-      surface: const Color(0xFFF3F7F7),
+  static ThemeData _build(Brightness b) {
+    final isDark = b == Brightness.dark;
+    final cs = ColorScheme.fromSeed(
+      seedColor: const Color(0xFF10D9A0),
+      brightness: b,
+    ).copyWith(
+      surface: isDark ? const Color(0xFF080C12) : const Color(0xFFF5F7FB),
+      tertiaryContainer: isDark ? const Color(0xFF2A2260) : const Color(0xFFE4DFFF),
     );
-    return _base(scheme).copyWith(
-      scaffoldBackgroundColor: const Color(0xFFF3F7F7),
-      cardTheme: CardThemeData(
-        color: Colors.white,
-        elevation: 0,
-        margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
-          side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.45)),
-        ),
-      ),
-    );
-  }
-
-  static ThemeData dark() {
-    final scheme = ColorScheme.fromSeed(
-      seedColor: seed,
-      brightness: Brightness.dark,
-      surface: const Color(0xFF0A1215),
-    );
-    return _base(scheme).copyWith(
-      scaffoldBackgroundColor: const Color(0xFF070D10),
-      cardTheme: CardThemeData(
-        color: const Color(0xFF101C20),
-        elevation: 0,
-        margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
-          side: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
-        ),
-      ),
-    );
-  }
-
-  static ThemeData _base(ColorScheme scheme) {
-    final baseTheme = ThemeData(
+    final card = isDark ? const Color(0xFF121923) : Colors.white;
+    final pill = RoundedRectangleBorder(borderRadius: BorderRadius.circular(18));
+    OutlineInputBorder input(Color c) => OutlineInputBorder(
+          borderRadius: BorderRadius.circular(20),
+          borderSide: BorderSide(color: c, width: 1.4),
+        );
+    return ThemeData(
       useMaterial3: true,
-      colorScheme: scheme,
-      brightness: scheme.brightness,
-    );
-    final textTheme = baseTheme.textTheme;
-    return baseTheme.copyWith(
-      textTheme: textTheme,
+      colorScheme: cs,
+      scaffoldBackgroundColor: cs.surface,
       appBarTheme: AppBarTheme(
-        backgroundColor: Colors.transparent,
+        backgroundColor: cs.surface,
         surfaceTintColor: Colors.transparent,
-        elevation: 0,
         centerTitle: false,
-        titleTextStyle: textTheme.titleLarge?.copyWith(
-          fontWeight: FontWeight.w800,
-          color: scheme.onSurface,
+        titleTextStyle: TextStyle(
+          fontSize: 24,
+          fontWeight: FontWeight.w900,
+          letterSpacing: -0.6,
+          color: cs.onSurface,
+        ),
+      ),
+      cardTheme: CardThemeData(
+        color: card,
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.3)),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: scheme.brightness == Brightness.dark
-            ? const Color(0xFF132227)
-            : Colors.white,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(20),
-          borderSide: BorderSide.none,
-        ),
+        fillColor: card,
+        border: input(Colors.transparent),
+        enabledBorder: input(cs.outlineVariant.withValues(alpha: 0.3)),
+        focusedBorder: input(cs.primary),
       ),
-      snackBarTheme: SnackBarThemeData(
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(shape: pill)),
+      outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(shape: pill)),
+      chipTheme: ChipThemeData(
+        shape: const StadiumBorder(),
+        side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.35)),
+        selectedColor: cs.primaryContainer,
+        showCheckmark: false,
       ),
+      snackBarTheme: SnackBarThemeData(behavior: SnackBarBehavior.floating, shape: pill),
+      bottomSheetTheme: BottomSheetThemeData(backgroundColor: cs.surface, showDragHandle: false),
     );
   }
 }

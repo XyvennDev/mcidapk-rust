@@ -16,6 +16,7 @@ class BookmarksScreen extends ConsumerStatefulWidget {
 
 class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
   bool _loading = true;
+  String? _error;
   List<McidItem> _items = const [];
 
   @override
@@ -25,7 +26,7 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
+    setState(() { _loading = true; _error = null; });
     try {
       final api = ref.read(apiClientProvider);
       final ids = await api.fetchBookmarkIds();
@@ -39,6 +40,14 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
           });
         }
       }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(ref.read(apiClientProvider).extractError(e))),
+        );
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = ref.read(apiClientProvider).extractError(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -51,7 +60,23 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
       appBar: AppBar(title: const Text('Bookmark Tersimpan')),
       body: _loading
           ? const ListSkeleton(count: 5, height: 86)
-          : _items.isEmpty
+          : _error != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.error_outline_rounded, size: 48, color: cs.error),
+                        const SizedBox(height: 12),
+                        Text(_error!, textAlign: TextAlign.center),
+                        const SizedBox(height: 14),
+                        FilledButton(onPressed: _load, child: const Text('Coba Lagi')),
+                      ],
+                    ),
+                  ),
+                )
+              : _items.isEmpty
               ? Center(
                   child: Padding(
                     padding: const EdgeInsets.all(24),

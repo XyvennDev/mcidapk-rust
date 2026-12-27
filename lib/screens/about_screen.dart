@@ -163,7 +163,7 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
                 ListTile(
                   leading: Icon(Icons.tag_rounded, color: cs.primary),
                   title: const Text('Versi Aplikasi'),
-                  trailing: Text('v$_version (Build 8)',
+                  trailing: Text('v$_version',
                       style: const TextStyle(fontWeight: FontWeight.w700)),
                 ),
                 const Divider(height: 1),

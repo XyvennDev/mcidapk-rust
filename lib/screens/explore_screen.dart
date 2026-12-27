@@ -65,24 +65,54 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
               ),
             ),
           ),
-          SizedBox(
-            height: 38,
-            child: ListView.separated(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              scrollDirection: Axis.horizontal,
-              itemCount: AppConfig.categories.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (_, i) {
-                final cat = AppConfig.categories[i];
-                return FilterChip(
-                  label: Text(cat),
-                  selected: _category == cat,
-                  onSelected: (_) => setState(() => _category = cat),
-                );
-              },
-            ),
+          Builder(
+            builder: (_) {
+              final allItems = itemsAsync.value ?? const <McidItem>[];
+              final counts = <String, int>{};
+              for (final it in allItems) {
+                final key = it.kategori.trim().toLowerCase();
+                counts[key] = (counts[key] ?? 0) + 1;
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    height: 38,
+                    child: ListView.separated(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      scrollDirection: Axis.horizontal,
+                      itemCount: AppConfig.categories.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
+                      itemBuilder: (_, i) {
+                        final cat = AppConfig.categories[i];
+                        final cnt = cat == 'Semua'
+                            ? allItems.length
+                            : (counts[cat.toLowerCase()] ?? 0);
+                        return FilterChip(
+                          label: Text(allItems.isEmpty ? cat : '$cat ($cnt)'),
+                          selected: _category == cat,
+                          onSelected: (_) => setState(() => _category = cat),
+                        );
+                      },
+                    ),
+                  ),
+                  if (allItems.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                      child: Text(
+                        'Total ${allItems.length} resource tayang',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           Expanded(
             child: itemsAsync.when(
               loading: () => _grid ? const ExploreGridSkeleton() : const ListSkeleton(height: 88),
@@ -90,7 +120,11 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
               data: (items) {
                 final byId = {for (final it in items) it.id: it};
                 final rankedIds = RustCore.instance.rankItemIds(
-                  items.map((e) => e.raw).toList(),
+                  items.map((e) => <String, dynamic>{
+                    'id': e.id, 'judul': e.judul, 'kategori': e.kategori, 'desk': e.desk,
+                    'downloads': e.downloads < 0 ? 0 : e.downloads,
+                    'featured': e.featured, 'tags': e.tags,
+                  }).toList(),
                   _query,
                   _category,
                 );
@@ -116,7 +150,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                       crossAxisCount: 2,
                       mainAxisSpacing: 12,
                       crossAxisSpacing: 12,
-                      childAspectRatio: 0.88,
+                      childAspectRatio: 0.74,
                     ),
                     itemCount: results.length,
                     itemBuilder: (_, i) {

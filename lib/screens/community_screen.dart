@@ -47,10 +47,11 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
 
   Future<void> _send() async {
     final text = _msgCtrl.text.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty || _sending) return;
     setState(() => _sending = true);
     try {
       await ref.read(apiClientProvider).sendMessage(text, replyTo: _replyingTo);
+      if (!mounted) return;
       _msgCtrl.clear();
       setState(() => _replyingTo = null);
       ref.invalidate(chatMessagesProvider);
@@ -68,8 +69,46 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
     if (ok == true) ref.invalidate(currentUserProvider);
   }
 
+  Future<void> _confirmDeleteMessage(ChatMessage m) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dCtx) => AlertDialog(
+        title: const Text('Hapus Pesan?'),
+        content: const Text('Pesan yang dihapus tidak dapat dikembalikan.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dCtx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dCtx, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await ref.read(apiClientProvider).deleteMessage(m.id);
+      if (!mounted) return;
+      ref.invalidate(chatMessagesProvider);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Pesan dihapus.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(ref.read(apiClientProvider).extractError(e))),
+      );
+    }
+  }
+
   void _showMessageActions(ChatMessage m) {
     final me = ref.read(currentUserProvider).value;
+    final canDelete = me != null &&
+        (m.username.trim().toLowerCase() == me.username.trim().toLowerCase() ||
+            m.username.trim().toLowerCase() == me.displayName.trim().toLowerCase() ||
+            const {'admin', 'coadmin', 'moderator'}.contains(me.role.trim().toLowerCase()));
     showModalBottomSheet<void>(
       context: context,
       shape: const RoundedRectangleBorder(
@@ -104,6 +143,22 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
                   );
                 },
               ),
+              if (canDelete)
+                ListTile(
+                  leading: Icon(
+                    Icons.delete_outline_rounded,
+                    size: 21,
+                    color: Theme.of(ctx).colorScheme.error,
+                  ),
+                  title: Text(
+                    'Hapus Pesan',
+                    style: TextStyle(color: Theme.of(ctx).colorScheme.error),
+                  ),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _confirmDeleteMessage(m);
+                  },
+                ),
             ],
           ),
         ),
@@ -336,7 +391,8 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
                                   prev.username.toLowerCase() == m.username.toLowerCase() &&
                                   prev.role == m.role;
                               final isMe = me != null &&
-                                  m.username.toLowerCase() == me.username.toLowerCase();
+                                  (m.username.toLowerCase() == me.username.toLowerCase() ||
+                                      m.username.toLowerCase() == me.displayName.toLowerCase());
                               final roleCol = _roleColor(m.role, cs);
 
                               return Column(

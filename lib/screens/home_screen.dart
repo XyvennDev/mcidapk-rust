@@ -39,7 +39,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 110),
             children: [
-              Row(
+              Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [cs.primaryContainer, cs.tertiaryContainer],
+                  ),
+                  borderRadius: BorderRadius.circular(28),
+                ),
+                child: Row(
                 children: [
                   Container(
                     decoration: BoxDecoration(
@@ -77,7 +87,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     icon: const Icon(Icons.search_rounded),
                   ),
                 ],
-              ),
+              )),
               const SizedBox(height: 16),
               SizedBox(
                 height: 38,

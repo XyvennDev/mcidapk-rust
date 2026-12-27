@@ -13,7 +13,7 @@ class ApiClient {
             receiveTimeout: const Duration(seconds: 15),
             headers: const {
               'Accept': 'application/json',
-              'User-Agent': 'McidHub-APK/1.0.8 (Android)',
+              'User-Agent': 'McidHub-APK/1.0.9 (Android)',
               'X-Mcid-Client': 'android-apk',
             },
           ),
@@ -83,7 +83,9 @@ class ApiClient {
       final code = err.response?.statusCode;
       if (code == 429) return 'Terlalu banyak percobaan. Tunggu sebentar.';
       if (code == 503) return 'Server sedang mode maintenance.';
-      if (code == 401) return 'Username atau password salah.';
+      if (code == 401) return err.requestOptions.path.contains('/api/auth/login')
+            ? 'Username atau password salah.'
+            : 'Silakan masuk dulu untuk melanjutkan.';
       if (code != null) return 'Server mengembalikan error ($code).';
       return 'Tidak dapat terhubung ke server.';
     }
@@ -113,7 +115,7 @@ class ApiClient {
 
   Future<McidItem?> fetchItemById(String itemId) async {
     try {
-      final res = await _dio.get<Map<String, dynamic>>('/api/items/$itemId');
+      final res = await _dio.get<Map<String, dynamic>>('/api/items/${Uri.encodeComponent(itemId)}');
       if (res.data != null) return McidItem.fromJson(res.data!);
       return null;
     } catch (_) {
@@ -125,7 +127,7 @@ class ApiClient {
   Future<String?> requestDownloadUrl(String itemId, {McidItem? item}) async {
     String url = '';
     try {
-      final res = await _dio.post<Map<String, dynamic>>('/api/items/$itemId/download');
+      final res = await _dio.post<Map<String, dynamic>>('/api/items/${Uri.encodeComponent(itemId)}/download');
       final data = res.data;
       if (data != null) {
         url = McidItem.extractUrl(data);
@@ -148,7 +150,7 @@ class ApiClient {
 
   Future<List<Map<String, dynamic>>> fetchReviews(String itemId) async {
     try {
-      final res = await _dio.get<dynamic>('/api/items/$itemId/reviews');
+      final res = await _dio.get<dynamic>('/api/items/${Uri.encodeComponent(itemId)}/reviews');
       final data = res.data;
       if (data is List) return data.whereType<Map<String, dynamic>>().toList();
       if (data is Map && data['reviews'] is List) {
@@ -200,6 +202,8 @@ class ApiClient {
   Future<void> logout() async {
     try {
       await _dio.post<void>('/api/auth/logout');
+    } catch (_) {
+      // Logout lokal tetap jalan saat offline.
     } finally {
       await _store.clearSessionCookie();
     }
@@ -229,6 +233,14 @@ class ApiClient {
     );
   }
 
+  Future<void> deleteMessage(String id) async {
+    final cleanId = id.trim();
+    if (!RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(cleanId)) {
+      throw Exception('ID pesan tidak valid.');
+    }
+    await _dio.delete<void>('/api/chat/messages/$cleanId');
+  }
+
   Future<void> updateAvatar(String avatarUrl) async {
     final clean = avatarUrl.trim();
     try {
@@ -239,24 +251,29 @@ class ApiClient {
   }
 
   Future<List<McidItem>> fetchStudioItems() async {
-    final res = await _dio.get<List<dynamic>>(
-      '/api/items',
-      queryParameters: const {'includeDrafts': '1'},
-    );
-    final data = res.data ?? const [];
-    return data.whereType<Map<String, dynamic>>().map(McidItem.fromJson).toList();
+    final res = await _dio.get<dynamic>('/api/studio');
+    final body = res.data;
+    final List<dynamic> list;
+    if (body is Map && body['items'] is List) {
+      list = body['items'] as List<dynamic>;
+    } else if (body is List) {
+      list = body;
+    } else {
+      list = const [];
+    }
+    return list.whereType<Map<String, dynamic>>().map(McidItem.fromJson).toList();
   }
 
   Future<void> createItem(Map<String, dynamic> payload) async {
-    await _dio.post<void>('/api/items', data: payload);
+    await _dio.post<void>('/api/studio/items', data: payload);
   }
 
   Future<void> updateItem(String id, Map<String, dynamic> payload) async {
-    await _dio.put<void>('/api/items/$id', data: payload);
+    await _dio.put<void>('/api/studio/items/${Uri.encodeComponent(id)}', data: payload);
   }
 
   Future<void> deleteItem(String id) async {
-    await _dio.delete<void>('/api/items/$id');
+    await _dio.delete<void>('/api/studio/items/${Uri.encodeComponent(id)}');
   }
 
   Future<List<AddonRequest>> fetchRequests() async {
@@ -276,13 +293,13 @@ class ApiClient {
   }
 
   Future<void> upvoteRequest(String id) async {
-    await _dio.post<void>('/api/requests/$id/upvote');
+    await _dio.post<void>('/api/requests/${Uri.encodeComponent(id)}/upvote');
   }
 
   Future<void> submitReview(String itemId, int rating, String komentar) async {
     final text = komentar.trim();
     await _dio.post<void>(
-      '/api/items/$itemId/reviews',
+      '/api/items/${Uri.encodeComponent(itemId)}/reviews',
       data: {'rating': rating, 'komentar': text, 'text': text, 'comment': text},
     );
   }
@@ -290,7 +307,7 @@ class ApiClient {
   Future<void> reportLink(String itemId, String alasan) async {
     final text = alasan.trim();
     await _dio.post<void>(
-      '/api/items/$itemId/report-link',
+      '/api/items/${Uri.encodeComponent(itemId)}/report-link',
       data: {'alasan': text, 'reason': text, 'note': text},
     );
   }
@@ -306,21 +323,21 @@ class ApiClient {
             .toSet();
       }
       return const {};
-    } catch (_) {
-      return const {};
+    } on DioException {
+      rethrow;
     }
   }
 
   Future<bool> isBookmarked(String itemId) async {
-    final ids = await fetchBookmarkIds();
+    final ids = await fetchBookmarkIds().catchError((Object _) => <String>{});
     return ids.contains(itemId);
   }
 
   Future<void> setBookmark(String itemId, bool save) async {
     if (save) {
-      await _dio.post<void>('/api/bookmarks/$itemId');
+      await _dio.post<void>('/api/bookmarks/${Uri.encodeComponent(itemId)}');
     } else {
-      await _dio.delete<void>('/api/bookmarks/$itemId');
+      await _dio.delete<void>('/api/bookmarks/${Uri.encodeComponent(itemId)}');
     }
   }
 }

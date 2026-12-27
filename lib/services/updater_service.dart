@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +9,9 @@ import '../core/config.dart';
 import '../core/rust_bridge.dart';
 import '../models/models.dart';
 
+Future<String> _hashInBackground(String path) =>
+    Isolate.run(() => RustCore.instance.sha256File(path));
+
 class UpdaterService {
   static const _channel = MethodChannel('${AppConfig.packageId}/updater');
   final Dio _dio = Dio(
@@ -16,7 +20,9 @@ class UpdaterService {
       receiveTimeout: const Duration(minutes: 3),
       headers: const {
         'Accept': 'application/vnd.github+json',
-        'User-Agent': 'McidHub-APK/1.0.7 (Android; id.web.mcid.hub)',
+        'User-Agent': 'McidHub-APK/1.0.9 (Android; id.web.mcid.hub)',
+        'Cache-Control': 'no-cache',
+        'Pragma': 'no-cache',
       },
     ),
   );
@@ -36,7 +42,6 @@ class UpdaterService {
       if (data != null) {
         final parsed = _parseGithubRelease(data, localVer);
         if (parsed != null) return parsed;
-        return null;
       }
     } catch (_) {
       // Fall back to Mcid Hub web API if GitHub API is rate-limited or unreachable
@@ -44,7 +49,11 @@ class UpdaterService {
 
     final webRes = await _dio.get<Map<String, dynamic>>(
       '${AppConfig.apiBaseUrl}/api/app/version?refresh=1',
-      options: Options(headers: const {'Accept': 'application/json'}),
+      options: Options(headers: const {
+        'Accept': 'application/json',
+        'Cache-Control': 'no-cache',
+        'Pragma': 'no-cache',
+      }),
     );
     final w = webRes.data;
     if (w == null) return null;
@@ -85,10 +94,10 @@ class UpdaterService {
     Map<String, dynamic>? shaAsset;
     for (final a in assets) {
       final name = (a['name'] ?? '').toString().toLowerCase();
-      if (name == 'mcidhub-v${remoteVer.toLowerCase()}.apk' || name.endsWith('.apk')) {
+      if (name == 'mcidhub-v${remoteVer.toLowerCase()}.apk') {
         apkAsset ??= a;
       }
-      if (name.endsWith('.sha256')) {
+      if (name == 'mcidhub-v${remoteVer.toLowerCase()}.apk.sha256') {
         shaAsset ??= a;
       }
     }
@@ -162,7 +171,7 @@ class UpdaterService {
       if (apkFile.existsSync()) apkFile.deleteSync();
       throw Exception('Checksum SHA-256 rusak atau tidak valid. Update dibatalkan.');
     }
-    final actual = RustCore.instance.sha256File(apkFile.path).toLowerCase();
+    final actual = (await _hashInBackground(apkFile.path)).toLowerCase();
     if (!isHex64.hasMatch(actual)) {
       if (apkFile.existsSync()) apkFile.deleteSync();
       throw Exception('Modul verifikasi keamanan Rust gagal membaca file APK.');
@@ -173,6 +182,12 @@ class UpdaterService {
     }
 
     return apkFile.path;
+  }
+
+  Future<void> requestNotificationPermission() async {
+    try {
+      await _channel.invokeMethod<bool>('requestNotificationPermission');
+    } catch (_) {}
   }
 
   Future<void> installApk(String path) async {

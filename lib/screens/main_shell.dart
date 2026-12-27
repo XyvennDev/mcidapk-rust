@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,6 +22,13 @@ class MainShell extends ConsumerStatefulWidget {
 
 class _MainShellState extends ConsumerState<MainShell> {
   int _index = 0;
+  Timer? _chatTimer;
+
+  @override
+  void dispose() {
+    _chatTimer?.cancel();
+    super.dispose();
+  }
 
   late final List<Widget> _pages = [
     HomeScreen(onOpenExplore: () => _selectTab(1)),
@@ -38,6 +47,9 @@ class _MainShellState extends ConsumerState<MainShell> {
   @override
   void initState() {
     super.initState();
+    _chatTimer = Timer.periodic(const Duration(seconds: 10), (_) {
+      if (_index == 2) ref.invalidate(chatMessagesProvider);
+    });
     Future.microtask(() {
       ref.invalidate(currentUserProvider);
       _checkStartupUpdate();
@@ -48,6 +60,7 @@ class _MainShellState extends ConsumerState<MainShell> {
     try {
       final info = await ref.read(updaterServiceProvider).checkForUpdate();
       if (info == null || !mounted) return;
+      await ref.read(updaterServiceProvider).requestNotificationPermission();
       ref.read(updateDownloadProvider.notifier).registerAvailable(info);
       await showUpdateDialog(context, info);
     } catch (_) {
@@ -139,58 +152,38 @@ class _MainShellState extends ConsumerState<MainShell> {
         ],
       ),
       bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        minimum: const EdgeInsets.fromLTRB(12, 0, 12, 10),
         child: Container(
-          height: 68,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
+          height: 72,
           decoration: BoxDecoration(
-            color: cs.surfaceContainer.withValues(alpha: 0.96),
-            borderRadius: BorderRadius.circular(28),
-            border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.28)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.22),
-                blurRadius: 20,
-                offset: const Offset(0, 8),
-              ),
-            ],
+            color: cs.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(26),
+            boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 24, offset: Offset(0, 8))],
           ),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: List.generate(_navItems.length, (i) {
               final active = i == _index;
               final item = _navItems[i];
-              return GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => _selectTab(i),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 220),
-                  curve: Curves.easeOutCubic,
-                  padding: EdgeInsets.symmetric(horizontal: active ? 16 : 12, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: active ? cs.primary.withValues(alpha: 0.16) : Colors.transparent,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
+              final color = active ? cs.primary : cs.onSurfaceVariant;
+              return Expanded(
+                child: InkResponse(
+                  onTap: () => _selectTab(i),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      ModernIcon(
-                        item.$1,
-                        size: 21,
-                        color: active ? cs.primary : cs.onSurfaceVariant,
-                        active: active,
-                      ),
-                      if (active) ...[
-                        const SizedBox(width: 7),
-                        Text(
-                          item.$2,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w800,
-                            color: cs.primary,
-                          ),
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 250),
+                        curve: Curves.easeOutCubic,
+                        width: active ? 56 : 36,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          color: active ? cs.primaryContainer : Colors.transparent,
+                          borderRadius: BorderRadius.circular(99),
                         ),
-                      ],
+                        child: Center(child: ModernIcon(item.$1, size: 22, color: color, active: active)),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(item.$2, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: color)),
                     ],
                   ),
                 ),

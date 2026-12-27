@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:ffi/ffi.dart';
 
@@ -89,6 +90,10 @@ class RustCore {
     }
   }
 
+  /// Runs Rust SHA-256 hashing off the UI thread via [Isolate.run].
+  Future<String> sha256FileAsync(String filePath) =>
+      Isolate.run(() => RustCore.instance.sha256File(filePath));
+
   /// Strictly validates external URL (HTTPS only, public host, no userinfo).
   String? validateUrl(String rawUrl) {
     final trimmed = rawUrl.trim();
@@ -121,7 +126,11 @@ class RustCore {
         host == '0.0.0.0' ||
         host.startsWith('10.') ||
         host.startsWith('192.168.') ||
-        RegExp(r'^172\.(1[6-9]|2\d|3[0-1])\.').hasMatch(host)) {
+        RegExp(r'^172\.(1[6-9]|2\d|3[0-1])\.').hasMatch(host) ||
+        host.split('.').every((seg) =>
+            seg.isNotEmpty &&
+            (RegExp(r'^\d+$').hasMatch(seg) ||
+                seg.startsWith('0x')))) {
       return null;
     }
     return trimmed;
