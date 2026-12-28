@@ -1,3 +1,4 @@
+import 'dart:ui' show ImageFilter;
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -78,6 +79,47 @@ class _MainShellState extends ConsumerState<MainShell> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final upd = ref.watch(updateDownloadProvider);
+    final maint = ref.watch(maintenanceProvider).value;
+    final me = ref.watch(currentUserProvider).value;
+    final isAdminOrCo = me != null &&
+        (me.role.toLowerCase() == 'admin' || me.role.toLowerCase() == 'coadmin');
+    if (maint != null && maint.blocksAndroidApk && !isAdminOrCo) {
+      return Scaffold(
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.build_rounded, size: 54, color: cs.primary),
+                const SizedBox(height: 14),
+                Text(
+                  maint.title,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  maint.message,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 13.5, color: cs.onSurfaceVariant),
+                ),
+                const SizedBox(height: 20),
+                FilledButton.icon(
+                  onPressed: () {
+                    ref.invalidate(maintenanceProvider);
+                    ref.invalidate(itemsProvider);
+                  },
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text('Coba Lagi'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     final showMiniBar = upd.info != null && (upd.busy || upd.hasCachedFile);
     final bottomInset = MediaQuery.of(context).padding.bottom;
 
@@ -154,12 +196,16 @@ class _MainShellState extends ConsumerState<MainShell> {
       ),
       bottomNavigationBar: SafeArea(
         minimum: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-        child: Container(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(28),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+            child: Container(
           height: 72,
           decoration: BoxDecoration(
-            color: cs.surfaceContainerHigh,
-            borderRadius: BorderRadius.circular(26),
-            boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 24, offset: Offset(0, 8))],
+            color: cs.surfaceContainerHigh.withValues(alpha: 0.62),
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(color: cs.primary.withValues(alpha: 0.28)),
           ),
           child: Row(
             children: List.generate(_navItems.length, (i) {
@@ -191,7 +237,7 @@ class _MainShellState extends ConsumerState<MainShell> {
               );
             }),
           ),
-        ),
+        ))),
       ),
     );
   }

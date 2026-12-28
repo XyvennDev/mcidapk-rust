@@ -1,3 +1,4 @@
+import '../widgets/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -232,6 +233,10 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
                               if (existing != null) 'screenshots': existing.screenshots,
                               if (existing != null) 'tags': existing.tags,
                               if (existing != null) 'compat': existing.compat,
+                              if (existing != null) 'storageProvider': existing.storageProvider,
+                              if (existing != null) 'storageKey': existing.storageKey,
+                              if (existing != null) 'coverStorageProvider': existing.coverStorageProvider,
+                              if (existing != null) 'coverStorageKey': existing.coverStorageKey,
                             };
                             if (existing == null) {
                               await api.createItem(payload);
@@ -310,7 +315,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
             .contains(me.role.trim().toLowerCase());
     if (!canAccess) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Studio Kreator')),
+        appBar: HeroBar(title: const Text('Studio Kreator')),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(28),
@@ -342,7 +347,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
         : rated.fold<double>(0, (acc, it) => acc + it.ratingAvg) / rated.length;
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: HeroBar(
         title: const Text('Studio Kreator'),
         actions: [
           IconButton(

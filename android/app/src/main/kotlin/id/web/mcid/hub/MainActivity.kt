@@ -1,6 +1,7 @@
 package id.web.mcid.hub
 
 import android.Manifest
+import android.app.DownloadManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -10,6 +11,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
@@ -127,6 +129,35 @@ class MainActivity : FlutterActivity() {
                             result.success(granted)
                         } else {
                             result.success(true)
+                        }
+                    }
+                    "enqueueDirectDownload" -> {
+                        val url = call.argument<String>("url") ?: ""
+                        val title = call.argument<String>("title") ?: "Mcid Hub File"
+                        val fileName = call.argument<String>("fileName") ?: ""
+                        if (!url.startsWith("https://")) {
+                            result.error("INVALID_URL", "URL harus menggunakan HTTPS.", null)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            val parsed = Uri.parse(url)
+                            val fallbackName = parsed.lastPathSegment?.takeIf { it.isNotBlank() } ?: "mcidhub-download"
+                            val safeName = (fileName.ifBlank { fallbackName })
+                                .replace(Regex("[^a-zA-Z0-9._-]"), "-")
+                                .take(96)
+                            val req = DownloadManager.Request(parsed).apply {
+                                setTitle(title)
+                                setDescription("Mengunduh dari Mcid Hub")
+                                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                                setAllowedOverMetered(true)
+                                setAllowedOverRoaming(true)
+                                setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, safeName)
+                            }
+                            val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                            val id = dm.enqueue(req)
+                            result.success(id.toString())
+                        } catch (e: Exception) {
+                            result.error("DOWNLOAD_ERROR", e.message ?: "Gagal memulai unduhan.", null)
                         }
                     }
                     "getUpdatesCacheDir" -> {

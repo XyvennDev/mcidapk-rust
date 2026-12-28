@@ -92,7 +92,7 @@ class ItemCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        '${item.kategori} • ${item.authorName}',
+                        '${item.kategori} • ${item.authorRole.toLowerCase() == 'member' ? 'Dari member @' : '@'}${item.authorName}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),

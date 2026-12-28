@@ -1,3 +1,4 @@
+import '../widgets/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -53,7 +54,7 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Bookmark Tersimpan')),
+      appBar: HeroBar(title: const Text('Bookmark Tersimpan')),
       body: _loading
           ? const ListSkeleton(count: 5, height: 86)
           : _error != null

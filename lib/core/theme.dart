@@ -10,10 +10,13 @@ class AppTheme {
       seedColor: const Color(0xFF10D9A0),
       brightness: b,
     ).copyWith(
-      surface: isDark ? const Color(0xFF080C12) : const Color(0xFFF5F7FB),
+      surface: isDark ? const Color(0xFF05060D) : const Color(0xFFF7F8FC),
+      primary: isDark ? const Color(0xFF2CFFB8) : const Color(0xFF00875F),
+      onPrimary: isDark ? const Color(0xFF00150D) : Colors.white,
+      secondary: isDark ? const Color(0xFF9B6CFF) : const Color(0xFF6B3FE0),
       tertiaryContainer: isDark ? const Color(0xFF2A2260) : const Color(0xFFE4DFFF),
     );
-    final card = isDark ? const Color(0xFF121923) : Colors.white;
+    final card = isDark ? const Color(0xFF10121F) : Colors.white;
     final pill = RoundedRectangleBorder(borderRadius: BorderRadius.circular(18));
     OutlineInputBorder input(Color c) => OutlineInputBorder(
           borderRadius: BorderRadius.circular(20),
@@ -58,6 +61,15 @@ class AppTheme {
         side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.35)),
         selectedColor: cs.primaryContainer,
         showCheckmark: false,
+      ),
+      tabBarTheme: TabBarThemeData(
+        dividerColor: Colors.transparent,
+        indicatorSize: TabBarIndicatorSize.tab,
+        indicator: BoxDecoration(color: cs.surface, borderRadius: BorderRadius.circular(16)),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: card,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
       ),
       snackBarTheme: SnackBarThemeData(behavior: SnackBarBehavior.floating, shape: pill),
       bottomSheetTheme: BottomSheetThemeData(backgroundColor: cs.surface, showDragHandle: false),

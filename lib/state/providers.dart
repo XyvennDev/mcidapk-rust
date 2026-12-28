@@ -60,3 +60,7 @@ final chatMessagesProvider = FutureProvider<List<ChatMessage>>((ref) async {
 final requestsProvider = FutureProvider<List<AddonRequest>>((ref) async {
   return ref.watch(apiClientProvider).fetchRequests();
 });
+
+final maintenanceProvider = FutureProvider<MaintenanceInfo>((ref) async {
+  return ref.watch(apiClientProvider).fetchMaintenance();
+});

@@ -13,8 +13,8 @@ class ApiClient {
             receiveTimeout: const Duration(seconds: 15),
             headers: const {
               'Accept': 'application/json',
-              'User-Agent': 'McidHub-APK/1.0.9 (Android)',
-              'X-Mcid-Client': 'android-apk',
+              'User-Agent': 'McidHub-APK/1.0.10 (Android)',
+              'X-Mcid-Client': 'android',
             },
           ),
         ) {
@@ -341,5 +341,61 @@ class ApiClient {
     } else {
       await _dio.delete<void>('/api/bookmarks/${Uri.encodeComponent(itemId)}');
     }
+  }
+
+  Future<MaintenanceInfo> fetchMaintenance() async {
+    try {
+      final res = await _dio.get<Map<String, dynamic>>('/api/maintenance');
+      if (res.data != null) return MaintenanceInfo.fromJson(res.data!);
+    } catch (_) {}
+    return const MaintenanceInfo();
+  }
+
+  Future<List<Map<String, dynamic>>> fetchSubmissions() async {
+    final res = await _dio.get<dynamic>('/api/submissions');
+    final data = res.data;
+    if (data is List) return data.whereType<Map<String, dynamic>>().toList();
+    return const [];
+  }
+
+  Future<void> approveSubmission(String id) async {
+    await _dio.post<void>('/api/submissions/${Uri.encodeComponent(id)}/approve');
+  }
+
+  Future<void> rejectSubmission(String id, String note) async {
+    await _dio.post<void>(
+      '/api/submissions/${Uri.encodeComponent(id)}/reject',
+      data: {'note': note.trim()},
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> fetchStorageAccounts() async {
+    final res = await _dio.get<Map<String, dynamic>>('/api/admin/storage/accounts');
+    final list = res.data?['accounts'];
+    if (list is List) return list.whereType<Map<String, dynamic>>().toList();
+    return const [];
+  }
+
+  Future<List<Map<String, dynamic>>> fetchStorageEnvStatus() async {
+    final res = await _dio.get<Map<String, dynamic>>('/api/admin/storage/status');
+    final list = res.data?['providers'];
+    if (list is List) return list.whereType<Map<String, dynamic>>().toList();
+    return const [];
+  }
+
+  Future<Map<String, dynamic>> checkStorageUsage(String targetId) async {
+    final res = await _dio.post<Map<String, dynamic>>(
+      '/api/admin/storage/usage',
+      data: {'accountId': targetId, 'provider': targetId},
+    );
+    return res.data ?? const {'ok': false};
+  }
+
+  Future<Map<String, dynamic>> checkStorageConnection(String targetId) async {
+    final res = await _dio.post<Map<String, dynamic>>(
+      '/api/admin/storage/check',
+      data: {'accountId': targetId, 'provider': targetId},
+    );
+    return res.data ?? const {'ok': false};
   }
 }

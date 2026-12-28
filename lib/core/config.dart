@@ -33,4 +33,27 @@ class AppConfig {
     }
     return '';
   }
+
+  static bool isDirectDownloadUrl(String raw) {
+    final val = raw.trim().toLowerCase();
+    if (val.isEmpty || (!val.startsWith('https://') && !val.startsWith('http://'))) {
+      return false;
+    }
+    if (val.contains('mediafire.com')) return false;
+    return RegExp(r'\.(mcaddon|mcpack|mcworld|zip|apk)(\?|#|\$)', caseSensitive: false).hasMatch(val) ||
+        val.contains('backblazeb2.com') ||
+        val.contains('tigris.dev') ||
+        val.contains('storage.dev') ||
+        val.contains('/releases/download/');
+  }
+
+  static bool isMemberRole(String role) => role.trim().toLowerCase() == 'member';
+
+  static String authorPrefix(String role) => isMemberRole(role) ? 'Dari member' : 'Oleh';
+
+  static String authorProfilePath(String username, String role) {
+    final clean = username.trim().isEmpty ? 'admin' : username.trim();
+    final encoded = Uri.encodeComponent(clean);
+    return isMemberRole(role) ? '/member/$encoded' : '/creator/$encoded';
+  }
 }

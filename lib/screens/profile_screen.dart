@@ -1,3 +1,4 @@
+import '../widgets/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
@@ -12,6 +13,7 @@ import '../widgets/auth_sheet.dart';
 import '../widgets/modern_icons.dart';
 import '../widgets/smart_image.dart';
 import '../widgets/user_badges.dart';
+import 'admin_panel_screen.dart';
 import 'bookmarks_screen.dart';
 import 'settings_screen.dart';
 import 'studio_screen.dart';
@@ -202,7 +204,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final me = userAsync.value;
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: HeroBar(
         title: const Text('Profil'),
         actions: [
           IconButton(
@@ -419,8 +421,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ),
                     const SizedBox(height: 16),
                     if (_isStaff(user.role)) ...[
-                      FilledButton.tonalIcon(
+                      FilledButton.icon(
                         style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(46)),
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => AdminPanelScreen(role: user.role),
+                          ),
+                        ),
+                        icon: const Icon(Icons.fact_check_rounded),
+                        label: const Text('Review Ajuan & Kapasitas Storage'),
+                      ),
+                      const SizedBox(height: 8),
+                      FilledButton.tonalIcon(
+                        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(44)),
                         onPressed: () => _openAdminPopup(user.role),
                         icon: const Icon(Icons.admin_panel_settings_rounded),
                         label: const Text('Buka Admin Control Center'),
@@ -453,7 +466,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             child: Column(
               children: [
                 if (me != null && _canUseStudio(me.role)) ...[
-                  ListTile(
+                  NiceTile(
                     leading: ModernIcon(ModernIconName.studio, size: 22, color: cs.primary, active: true),
                     title: const Text('Studio Kreator'),
                     subtitle: const Text('Kelola, tambah & edit resource milikmu'),
@@ -464,7 +477,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ),
                   const Divider(height: 1),
                 ],
-                ListTile(
+                NiceTile(
                   leading: ModernIcon(ModernIconName.bookmark, size: 22, color: cs.primary),
                   title: const Text('Bookmark Tersimpan'),
                   subtitle: const Text('Daftar addon & resource favoritmu'),
@@ -480,7 +493,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   },
                 ),
                 const Divider(height: 1),
-                ListTile(
+                NiceTile(
                   leading: ModernIcon(ModernIconName.settings, size: 22, color: cs.primary),
                   title: const Text('Pengaturan'),
                   subtitle: const Text('Tema tampilan, cek update & tentang aplikasi'),
@@ -501,7 +514,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           Card(
             child: Column(
               children: [
-                ListTile(
+                NiceTile(
                   leading: ModernIcon(ModernIconName.web, size: 22, color: cs.primary),
                   title: const Text('Buka Website Mcid Hub'),
                   subtitle: const Text('hub.mcid.web.id'),
@@ -512,7 +525,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ),
                 ),
                 const Divider(height: 1),
-                ListTile(
+                NiceTile(
                   leading: ModernIcon(ModernIconName.share, size: 22, color: cs.primary),
                   title: const Text('Bagikan Aplikasi'),
                   subtitle: const Text('Ajak teman pakai Mcid Hub'),

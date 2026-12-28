@@ -12,6 +12,7 @@ class UpdateDownloadState {
     this.progress = 0,
     this.status = '',
     this.downloadedPath,
+    this.cachedFileExists = false,
     this.error,
   });
 
@@ -20,10 +21,10 @@ class UpdateDownloadState {
   final double progress;
   final String status;
   final String? downloadedPath;
+  final bool cachedFileExists;
   final String? error;
 
-  bool get hasCachedFile =>
-      downloadedPath != null && File(downloadedPath!).existsSync();
+  bool get hasCachedFile => downloadedPath != null && cachedFileExists;
 
   UpdateDownloadState copyWith({
     ReleaseInfo? info,
@@ -31,6 +32,7 @@ class UpdateDownloadState {
     double? progress,
     String? status,
     String? downloadedPath,
+    bool? cachedFileExists,
     String? error,
     bool clearError = false,
   }) {
@@ -40,6 +42,7 @@ class UpdateDownloadState {
       progress: progress ?? this.progress,
       status: status ?? this.status,
       downloadedPath: downloadedPath ?? this.downloadedPath,
+      cachedFileExists: cachedFileExists ?? this.cachedFileExists,
       error: clearError ? null : (error ?? this.error),
     );
   }
@@ -57,8 +60,13 @@ class UpdateDownloadNotifier extends Notifier<UpdateDownloadState> {
   Future<void> startOrInstall(ReleaseInfo info) async {
     final updater = ref.read(updaterServiceProvider);
 
-    // If same version APK is already downloaded & verified, install immediately!
-    if (state.info?.version == info.version && state.hasCachedFile && !state.busy) {
+    // Verify cached file asynchronously (no sync disk I/O on UI thread).
+    if (state.info?.version == info.version && state.downloadedPath != null && !state.busy) {
+      final exists = await File(state.downloadedPath!).exists();
+      if (!exists && state.cachedFileExists) {
+        state = state.copyWith(cachedFileExists: false);
+      }
+      if (exists) {
       state = state.copyWith(clearError: true, status: 'Membuka installer Android...');
       try {
         await updater.installApk(state.downloadedPath!);
@@ -67,6 +75,7 @@ class UpdateDownloadNotifier extends Notifier<UpdateDownloadState> {
         state = state.copyWith(error: updater.formatUpdaterError(e));
       }
       return;
+      }
     }
 
     if (state.busy) return;
@@ -78,12 +87,19 @@ class UpdateDownloadNotifier extends Notifier<UpdateDownloadState> {
     );
 
     var lastNotifPct = -1;
+    var lastUiPct = -1;
+    var lastUiEmitMs = 0;
     try {
       final path = await updater.downloadAndVerify(
         info,
         onProgress: (p, msg) {
-          state = state.copyWith(progress: p, status: msg);
           final pct = (p * 100).round();
+          final nowMs = DateTime.now().millisecondsSinceEpoch;
+          if (pct == 100 || pct - lastUiPct >= 1 || nowMs - lastUiEmitMs >= 120) {
+            lastUiPct = pct;
+            lastUiEmitMs = nowMs;
+            state = state.copyWith(progress: p, status: msg);
+          }
           if (pct != lastNotifPct && (pct == 100 || pct - lastNotifPct >= 3)) {
             lastNotifPct = pct;
             updater.showProgressNotification(
@@ -101,6 +117,7 @@ class UpdateDownloadNotifier extends Notifier<UpdateDownloadState> {
         progress: 1.0,
         status: 'Siap dipasang',
         downloadedPath: path,
+        cachedFileExists: true,
         clearError: true,
       );
       await updater.showProgressNotification(

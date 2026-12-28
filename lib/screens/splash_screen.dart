@@ -57,6 +57,10 @@ class _SplashScreenState extends State<SplashScreen>
 
     return Scaffold(
       body: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: RadialGradient(radius: 1.1, colors: [Color(0x5510D9A0), Color(0x00000000)]),
+        ),
+        child: SizedBox.expand(child: DecoratedBox(
         decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
@@ -130,6 +134,7 @@ class _SplashScreenState extends State<SplashScreen>
             ),
           ),
         ),
+      )),
       ),
     );
   }

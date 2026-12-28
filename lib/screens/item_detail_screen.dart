@@ -1,3 +1,5 @@
+import '../widgets/ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
@@ -74,6 +76,24 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
       final safeUrl = RustCore.instance.validateUrl(AppConfig.resolveUrl(url));
       if (safeUrl == null) {
         throw Exception('URL download ditolak oleh validator keamanan Rust.');
+      }
+      if (AppConfig.isDirectDownloadUrl(safeUrl)) {
+        try {
+          const ch = MethodChannel('id.web.mcid.hub/updater');
+          await ch.invokeMethod<String>('enqueueDirectDownload', {
+            'url': safeUrl,
+            'title': widget.item.judul,
+          });
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Unduhan dimulai di notifikasi HP (folder Download).'),
+            ),
+          );
+          return;
+        } catch (_) {
+          // Fallback to external browser if DownloadManager is unavailable.
+        }
       }
       final launched = await launchUrl(
         Uri.parse(safeUrl),
@@ -313,6 +333,11 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
                           avatar: Icon(Icons.auto_awesome_rounded, size: 16),
                           label: Text('Unggulan'),
                         ),
+                      if (AppConfig.isDirectDownloadUrl(it.link))
+                        const Chip(
+                          avatar: Icon(Icons.download_for_offline_rounded, size: 16, color: Color(0xFF0284C7)),
+                          label: Text('Direct Download'),
+                        ),
                     ],
                   ),
                   const SizedBox(height: 10),
@@ -358,7 +383,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
                   ),
                   const SizedBox(height: 12),
                   Card(
-                    child: ListTile(
+                    child: NiceTile(
                       leading: it.authorAvatar.isNotEmpty
                           ? ClipOval(
                               child: SizedBox(
@@ -384,7 +409,11 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
                           RolePill(role: it.authorRole),
                         ],
                       ),
-                      subtitle: const Text('Kreator di Mcid Hub'),
+                      subtitle: Text(
+                        AppConfig.isMemberRole(it.authorRole)
+                            ? 'Dari member @${it.authorName}'
+                            : 'Oleh @${it.authorName}',
+                      ),
                       trailing: TextButton.icon(
                         onPressed: _openReportModal,
                         icon: const Icon(Icons.flag_outlined, size: 16),

@@ -1,3 +1,4 @@
+import '../widgets/ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -120,7 +121,7 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              ListTile(
+              NiceTile(
                 leading: const ModernIcon(ModernIconName.reply, size: 20),
                 title: Text('Balas ${m.username}'),
                 onTap: () {
@@ -132,7 +133,7 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
                   setState(() => _replyingTo = m);
                 },
               ),
-              ListTile(
+              NiceTile(
                 leading: const ModernIcon(ModernIconName.copy, size: 20),
                 title: const Text('Salin Teks Pesan'),
                 onTap: () {
@@ -144,7 +145,7 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
                 },
               ),
               if (canDelete)
-                ListTile(
+                NiceTile(
                   leading: Icon(
                     Icons.delete_outline_rounded,
                     size: 21,
@@ -284,7 +285,7 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
     final navSafeBottom = MediaQuery.of(context).padding.bottom;
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: HeroBar(
         title: const Text('Komunitas'),
         actions: [
           IconButton(
@@ -629,7 +630,7 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
                             return Padding(
                               padding: const EdgeInsets.only(bottom: 10),
                               child: Card(
-                                child: ListTile(
+                                child: NiceTile(
                                   title: Text(
                                     r.judul,
                                     style: const TextStyle(fontWeight: FontWeight.w800),

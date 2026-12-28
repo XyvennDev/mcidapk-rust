@@ -24,6 +24,10 @@ class McidItem {
     this.authorLevel = 1,
     required this.tags,
     required this.link,
+    this.storageProvider = 'external',
+    this.storageKey = '',
+    this.coverStorageProvider = '',
+    this.coverStorageKey = '',
     required this.raw,
   });
 
@@ -49,6 +53,10 @@ class McidItem {
   final int authorLevel;
   final List<String> tags;
   final String link;
+  final String storageProvider;
+  final String storageKey;
+  final String coverStorageProvider;
+  final String coverStorageKey;
   final Map<String, dynamic> raw;
 
   static String extractUrl(Map<String, dynamic> map) {
@@ -97,6 +105,10 @@ class McidItem {
           : 1,
       tags: toStrList(json['tags']),
       link: dlLink,
+      storageProvider: (json['storageProvider'] ?? 'external').toString(),
+      storageKey: (json['storageKey'] ?? '').toString(),
+      coverStorageProvider: (json['coverStorageProvider'] ?? '').toString(),
+      coverStorageKey: (json['coverStorageKey'] ?? '').toString(),
       raw: json,
     );
   }
@@ -301,4 +313,40 @@ class ReleaseInfo {
   final String apkUrl;
   final String? checksumUrl;
   final int sizeBytes;
+}
+
+class MaintenanceInfo {
+  const MaintenanceInfo({
+    this.enabled = false,
+    this.active = false,
+    this.scope = 'web',
+    this.title = 'Sedang Dalam Pemeliharaan',
+    this.message = 'Sistem sedang diperbarui. Silakan coba lagi beberapa saat lagi.',
+    this.startAt = 0,
+    this.endAt = 0,
+  });
+
+  final bool enabled;
+  final bool active;
+  final String scope;
+  final String title;
+  final String message;
+  final int startAt;
+  final int endAt;
+
+  /// Only blocks Android APK when maintenance is active AND scope is 'both'.
+  bool get blocksAndroidApk => active && scope.trim().toLowerCase() == 'both';
+
+  factory MaintenanceInfo.fromJson(Map<String, dynamic> json) {
+    final rawScope = (json['scope'] ?? 'web').toString().trim().toLowerCase();
+    return MaintenanceInfo(
+      enabled: json['enabled'] == true,
+      active: json['active'] == true,
+      scope: rawScope == 'both' ? 'both' : 'web',
+      title: (json['title'] ?? 'Sedang Dalam Pemeliharaan').toString(),
+      message: (json['message'] ?? 'Sistem sedang diperbarui. Silakan coba lagi beberapa saat lagi.').toString(),
+      startAt: json['startAt'] is num ? (json['startAt'] as num).toInt() : 0,
+      endAt: json['endAt'] is num ? (json['endAt'] as num).toInt() : 0,
+    );
+  }
 }
