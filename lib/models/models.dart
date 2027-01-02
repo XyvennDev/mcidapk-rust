@@ -319,6 +319,8 @@ class MaintenanceInfo {
   const MaintenanceInfo({
     this.enabled = false,
     this.active = false,
+    this.scheduled = false,
+    this.state = 'off',
     this.scope = 'web',
     this.title = 'Sedang Dalam Pemeliharaan',
     this.message = 'Sistem sedang diperbarui. Silakan coba lagi beberapa saat lagi.',
@@ -328,6 +330,8 @@ class MaintenanceInfo {
 
   final bool enabled;
   final bool active;
+  final bool scheduled;
+  final String state; // 'off' | 'scheduled' | 'active' | 'ended'
   final String scope;
   final String title;
   final String message;
@@ -337,16 +341,171 @@ class MaintenanceInfo {
   /// Only blocks Android APK when maintenance is active AND scope is 'both'.
   bool get blocksAndroidApk => active && scope.trim().toLowerCase() == 'both';
 
+  bool get hasEndTime => endAt > 0;
+  bool get hasStartTime => startAt > 0;
+
+  String formatRemaining(int nowMs) {
+    final target = active ? endAt : (scheduled ? startAt : 0);
+    if (target <= 0) return '';
+    final diffSec = ((target - nowMs) / 1000).floor();
+    if (diffSec <= 0) return '00:00:00';
+    final days = diffSec ~/ 86400;
+    final hours = (diffSec % 86400) ~/ 3600;
+    final mins = (diffSec % 3600) ~/ 60;
+    final secs = diffSec % 60;
+    final hms =
+        '${hours.toString().padLeft(2, '0')}:${mins.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
+    return days > 0 ? '${days}h $hms' : hms;
+  }
+
   factory MaintenanceInfo.fromJson(Map<String, dynamic> json) {
     final rawScope = (json['scope'] ?? 'web').toString().trim().toLowerCase();
+    final isEnabled = json['enabled'] == true;
+    final isActive = json['active'] == true;
+    final isScheduled = json['scheduled'] == true;
+    final rawState = (json['state'] ?? '').toString().trim().toLowerCase();
+    final computedState = rawState.isNotEmpty
+        ? rawState
+        : (isActive
+            ? 'active'
+            : (isScheduled ? 'scheduled' : (isEnabled ? 'ended' : 'off')));
     return MaintenanceInfo(
-      enabled: json['enabled'] == true,
-      active: json['active'] == true,
+      enabled: isEnabled,
+      active: isActive,
+      scheduled: isScheduled,
+      state: computedState,
       scope: rawScope == 'both' ? 'both' : 'web',
       title: (json['title'] ?? 'Sedang Dalam Pemeliharaan').toString(),
       message: (json['message'] ?? 'Sistem sedang diperbarui. Silakan coba lagi beberapa saat lagi.').toString(),
       startAt: json['startAt'] is num ? (json['startAt'] as num).toInt() : 0,
       endAt: json['endAt'] is num ? (json['endAt'] as num).toInt() : 0,
+    );
+  }
+}
+
+class SitePopup {
+  const SitePopup({
+    required this.id,
+    required this.title,
+    required this.body,
+    this.imageUrl = '',
+    this.ctaLabel = '',
+    this.ctaUrl = '',
+    this.dismissMode = 'once',
+    this.priority = 0,
+    this.active = true,
+  });
+
+  final String id;
+  final String title;
+  final String body;
+  final String imageUrl;
+  final String ctaLabel;
+  final String ctaUrl;
+  final String dismissMode; // 'once' | 'daily' | 'session' | 'always'
+  final int priority;
+  final bool active;
+
+  factory SitePopup.fromJson(Map<String, dynamic> json) {
+    final rawMode = (json['dismissMode'] ?? 'once').toString().trim().toLowerCase();
+    const validModes = {'once', 'daily', 'session', 'always'};
+    return SitePopup(
+      id: (json['id'] ?? '').toString(),
+      title: (json['title'] ?? '').toString(),
+      body: (json['body'] ?? '').toString(),
+      imageUrl: (json['imageUrl'] ?? '').toString(),
+      ctaLabel: (json['ctaLabel'] ?? '').toString(),
+      ctaUrl: (json['ctaUrl'] ?? '').toString(),
+      dismissMode: validModes.contains(rawMode) ? rawMode : 'once',
+      priority: json['priority'] is num ? (json['priority'] as num).toInt() : 0,
+      active: json['active'] == true,
+    );
+  }
+}
+
+class AuthProvidersInfo {
+  const AuthProvidersInfo({
+    this.google = false,
+    this.github = false,
+    this.discord = false,
+    this.passkeyEnabled = true,
+  });
+
+  final bool google;
+  final bool github;
+  final bool discord;
+  final bool passkeyEnabled;
+
+  bool get hasAnyOAuth => google || github || discord;
+
+  factory AuthProvidersInfo.fromJson(Map<String, dynamic> json) {
+    return AuthProvidersInfo(
+      google: json['google'] == true,
+      github: json['github'] == true,
+      discord: json['discord'] == true,
+      passkeyEnabled: json['passkeyEnabled'] != false,
+    );
+  }
+}
+
+class LoginResult {
+  const LoginResult({
+    this.user,
+    this.requires2fa = false,
+    this.requiresNewDeviceOtp = false,
+    this.hasPasskey = false,
+    this.pendingToken = '',
+    this.deviceHint = '',
+  });
+
+  final McidUser? user;
+  final bool requires2fa;
+  final bool requiresNewDeviceOtp;
+  final bool hasPasskey;
+  final String pendingToken;
+  final String deviceHint;
+
+  bool get needsChallenge => requires2fa || requiresNewDeviceOtp;
+}
+
+class LeaderboardEntry {
+  const LeaderboardEntry({
+    required this.username,
+    required this.displayName,
+    this.avatar = '',
+    this.role = 'member',
+    this.verifiedBadge = 'none',
+    this.level = 1,
+    this.exp = 0,
+    this.downloads = 0,
+    this.itemsCount = 0,
+  });
+
+  final String username;
+  final String displayName;
+  final String avatar;
+  final String role;
+  final String verifiedBadge;
+  final int level;
+  final int exp;
+  final int downloads;
+  final int itemsCount;
+
+  factory LeaderboardEntry.fromJson(Map<String, dynamic> json) {
+    return LeaderboardEntry(
+      username: (json['username'] ?? '').toString(),
+      displayName: (json['displayName'] ?? json['nama'] ?? json['username'] ?? 'Member').toString(),
+      avatar: AppConfig.resolveUrl((json['avatar'] ?? json['foto'] ?? '').toString()),
+      role: (json['role'] ?? 'member').toString(),
+      verifiedBadge: (json['verifiedBadge'] ?? json['verified_badge'] ?? 'none').toString(),
+      level: json['level'] is num ? (json['level'] as num).toInt() : 1,
+      exp: json['exp'] is num ? (json['exp'] as num).toInt() : 0,
+      downloads: json['downloads'] is num
+          ? (json['downloads'] as num).toInt()
+          : (json['totalDownloads'] is num ? (json['totalDownloads'] as num).toInt() : 0),
+      itemsCount: json['itemsCount'] is num
+          ? (json['itemsCount'] as num).toInt()
+          : (json['totalItems'] is num ? (json['totalItems'] as num).toInt() : 0),
     );
   }
 }

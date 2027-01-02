@@ -53,6 +53,18 @@ final currentUserProvider = FutureProvider<McidUser?>((ref) async {
   return ref.watch(apiClientProvider).fetchMe();
 });
 
+final authProvidersProvider = FutureProvider<AuthProvidersInfo>((ref) async {
+  return ref.watch(apiClientProvider).fetchAuthProviders();
+});
+
+final popupsProvider = FutureProvider<List<SitePopup>>((ref) async {
+  return ref.watch(apiClientProvider).fetchPopups();
+});
+
+final leaderboardProvider = FutureProvider<Map<String, List<LeaderboardEntry>>>((ref) async {
+  return ref.watch(apiClientProvider).fetchLeaderboard();
+});
+
 final chatMessagesProvider = FutureProvider<List<ChatMessage>>((ref) async {
   return ref.watch(apiClientProvider).fetchMessages();
 });

@@ -1,4 +1,3 @@
-import '../widgets/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -32,11 +31,16 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen>
       widget.role.toLowerCase() == 'admin' || widget.role.toLowerCase() == 'coadmin';
 
   late final TabController _tabs = TabController(
-    length: _canManageStorage ? 2 : 1,
+    length: _canManageStorage ? 3 : 2,
     vsync: this,
   );
 
   bool _loadingSubs = true;
+  bool _loadingMembers = true;
+  int _memberPage = 1;
+  int _memberTotalPages = 1;
+  int _memberTotal = 0;
+  List<Map<String, dynamic>> _members = const [];
   bool _loadingStorage = true;
   List<Map<String, dynamic>> _subs = const [];
   List<Map<String, dynamic>> _accounts = const [];
@@ -48,6 +52,7 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen>
   void initState() {
     super.initState();
     _loadSubs();
+    _loadMembers();
     if (_canManageStorage) _loadStorage();
   }
 
@@ -509,15 +514,107 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen>
     );
   }
 
+
+  Future<void> _loadMembers({int? page}) async {
+    final targetPage = page ?? _memberPage;
+    setState(() => _loadingMembers = true);
+    try {
+      final res = await ref.read(apiClientProvider).fetchAdminUsersPage(
+            page: targetPage,
+            limit: 15,
+          );
+      if (!mounted) return;
+      final rawItems = res['items'];
+      final list = rawItems is List
+          ? rawItems.whereType<Map<String, dynamic>>().toList()
+          : const <Map<String, dynamic>>[];
+      setState(() {
+        _members = list;
+        _memberPage = (res['page'] is num) ? (res['page'] as num).toInt() : targetPage;
+        _memberTotalPages = (res['totalPages'] is num) ? (res['totalPages'] as num).toInt() : 1;
+        _memberTotal = (res['total'] is num) ? (res['total'] as num).toInt() : list.length;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(ref.read(apiClientProvider).extractError(e))),
+      );
+    } finally {
+      if (mounted) setState(() => _loadingMembers = false);
+    }
+  }
+
+  Widget _buildMembersTab() {
+    if (_loadingMembers) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    return RefreshIndicator(
+      onRefresh: () => _loadMembers(page: _memberPage),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+        children: [
+          Text(
+            'Total $_memberTotal member • Halaman $_memberPage / $_memberTotalPages',
+            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Colors.grey),
+          ),
+          const SizedBox(height: 10),
+          for (final u in _members) ...[
+            Card(
+              child: ListTile(
+                title: Text(
+                  '${(u['displayName'] ?? u['username'] ?? 'Member')} (@${u['username'] ?? '-'})',
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                ),
+                subtitle: Text(
+                  () {
+                    final role = (u['role'] ?? 'member').toString().toUpperCase();
+                    final email = (u['email'] ?? '').toString().trim();
+                    final verified = u['emailVerified'] == true;
+                    final emailStatus = email.isEmpty
+                        ? 'Email Kosong'
+                        : (verified ? 'Email Terverifikasi' : 'Belum Verifikasi');
+                    return '$role • $emailStatus';
+                  }(),
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+          if (_memberTotalPages > 1) ...[
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                OutlinedButton(
+                  onPressed: _memberPage > 1 ? () => _loadMembers(page: _memberPage - 1) : null,
+                  child: const Text('Sebelumnya'),
+                ),
+                Text('$_memberPage / $_memberTotalPages', style: const TextStyle(fontWeight: FontWeight.w800)),
+                OutlinedButton(
+                  onPressed: _memberPage < _memberTotalPages
+                      ? () => _loadMembers(page: _memberPage + 1)
+                      : null,
+                  child: const Text('Berikutnya'),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: HeroBar(
+      appBar: AppBar(
         title: const Text('Panel Admin'),
         bottom: TabBar(
           controller: _tabs,
           tabs: [
             const Tab(text: 'Ajuan'),
+            const Tab(text: 'Member'),
             if (_canManageStorage) const Tab(text: 'Storage'),
           ],
         ),
@@ -526,6 +623,7 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen>
         controller: _tabs,
         children: [
           _buildSubmissionsTab(),
+          _buildMembersTab(),
           if (_canManageStorage) _buildStorageTab(),
         ],
       ),

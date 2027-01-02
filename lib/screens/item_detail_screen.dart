@@ -1,4 +1,3 @@
-import '../widgets/ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -24,6 +23,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
   bool _loading = false;
   bool _bookmarked = false;
   List<Map<String, dynamic>> _reviews = const [];
+  final Map<String, String> _replyDrafts = {};
 
   @override
   void deactivate() {
@@ -237,6 +237,66 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
     }
   }
 
+
+  Future<void> _openReplyModal(String reviewUserId, String reviewerName) async {
+    final ctrl = TextEditingController(text: _replyDrafts[reviewUserId] ?? '');
+    final sent = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          20,
+          20,
+          MediaQuery.of(ctx).viewInsets.bottom + 24,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Balas Ulasan @$reviewerName',
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: ctrl,
+              maxLines: 3,
+              onChanged: (v) => _replyDrafts[reviewUserId] = v,
+              decoration: const InputDecoration(hintText: 'Tulis balasan...'),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+              onPressed: () async {
+                try {
+                  await ref.read(apiClientProvider).replyReview(
+                        widget.item.id,
+                        reviewUserId,
+                        ctrl.text,
+                      );
+                  _replyDrafts.remove(reviewUserId);
+                  if (ctx.mounted) Navigator.of(ctx).pop(true);
+                } catch (e) {
+                  if (!ctx.mounted) return;
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                    SnackBar(content: Text(ref.read(apiClientProvider).extractError(e))),
+                  );
+                }
+              },
+              child: const Text('Kirim Balasan'),
+            ),
+          ],
+        ),
+      ),
+    );
+    ctrl.dispose();
+    if (sent == true) _loadExtras();
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -383,7 +443,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
                   ),
                   const SizedBox(height: 12),
                   Card(
-                    child: NiceTile(
+                    child: ListTile(
                       leading: it.authorAvatar.isNotEmpty
                           ? ClipOval(
                               child: SizedBox(
@@ -530,6 +590,33 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
                                   const SizedBox(height: 6),
                                   Text(body, style: const TextStyle(height: 1.35)),
                                 ],
+                                if ((rev['reply'] ?? rev['balasan'] ?? '').toString().trim().isNotEmpty) ...[
+                                  const SizedBox(height: 8),
+                                  Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.all(10),
+                                    decoration: BoxDecoration(
+                                      color: cs.primaryContainer.withValues(alpha: 0.45),
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: Text(
+                                      'Balasan: ${(rev['reply'] ?? rev['balasan']).toString().trim()}',
+                                      style: const TextStyle(fontSize: 12.5, height: 1.35),
+                                    ),
+                                  ),
+                                ],
+                                if ((rev['userId'] ?? rev['id'] ?? '').toString().trim().isNotEmpty)
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: TextButton.icon(
+                                      onPressed: () => _openReplyModal(
+                                        (rev['userId'] ?? rev['id']).toString().trim(),
+                                        name,
+                                      ),
+                                      icon: const Icon(Icons.reply_rounded, size: 15),
+                                      label: const Text('Balas', style: TextStyle(fontSize: 12)),
+                                    ),
+                                  ),
                               ],
                             ),
                           ),

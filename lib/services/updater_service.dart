@@ -20,7 +20,7 @@ class UpdaterService {
       receiveTimeout: const Duration(minutes: 3),
       headers: const {
         'Accept': 'application/vnd.github+json',
-        'User-Agent': 'McidHub-APK/1.0.9 (Android; id.web.mcid.hub)',
+        'User-Agent': 'McidHub-APK/1.1.0 (Android; id.web.mcid.hub)',
         'Cache-Control': 'no-cache',
         'Pragma': 'no-cache',
       },

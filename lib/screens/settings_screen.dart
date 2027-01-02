@@ -1,4 +1,3 @@
-import '../widgets/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -58,7 +57,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final mode = ref.watch(themeModeProvider);
 
     return Scaffold(
-      appBar: HeroBar(title: const Text('Pengaturan')),
+      appBar: AppBar(title: const Text('Pengaturan')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
         children: [
@@ -117,7 +116,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           Card(
             child: Column(
               children: [
-                NiceTile(
+                ListTile(
                   leading: Icon(Icons.system_update_rounded, color: cs.primary),
                   title: const Text('Pembaruan Aplikasi'),
                   subtitle: Text('Terpasang: v$_version'),
@@ -133,7 +132,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ),
                 ),
                 const Divider(height: 1),
-                NiceTile(
+                ListTile(
                   leading: Icon(Icons.info_outline_rounded, color: cs.primary),
                   title: const Text('Tentang Aplikasi'),
                   subtitle: const Text('Versi, status sistem, tautan resmi & hak cipta'),

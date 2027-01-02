@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 
 import '../core/config.dart';
@@ -13,7 +16,7 @@ class ApiClient {
             receiveTimeout: const Duration(seconds: 15),
             headers: const {
               'Accept': 'application/json',
-              'User-Agent': 'McidHub-APK/1.0.10 (Android)',
+              'User-Agent': 'McidHub-APK/1.1.0 (Android)',
               'X-Mcid-Client': 'android',
             },
           ),
@@ -28,43 +31,41 @@ class ApiClient {
           handler.next(options);
         },
         onResponse: (response, handler) async {
-          final setCookies = response.headers['set-cookie'];
-          if (setCookies != null && setCookies.isNotEmpty) {
-            final existingRaw = await _store.readSessionCookie() ?? '';
-            final jar = <String, String>{};
-            for (final part in existingRaw.split(';')) {
-              final eq = part.indexOf('=');
-              if (eq > 0) {
-                final k = part.substring(0, eq).trim();
-                final v = part.substring(eq + 1).trim();
-                if (k.isNotEmpty && v.isNotEmpty) jar[k] = v;
+          await _mergeSetCookies(response.headers['set-cookie']);
+          handler.next(response);
+        },
+        onError: (err, handler) async {
+          final status = err.response?.statusCode;
+          final path = err.requestOptions.path;
+          final retried = err.requestOptions.extra['_retriedAuth'] == true;
+          final isAuthEndpoint = path.contains('/api/auth/login') ||
+              path.contains('/api/auth/register') ||
+              path.contains('/api/auth/refresh') ||
+              path.contains('/api/auth/2fa/verify-login') ||
+              path.contains('/api/auth/login/verify-device');
+
+          if (status == 401 && !retried && !isAuthEndpoint) {
+            final existingCookie = await _store.readSessionCookie();
+            if (existingCookie != null && existingCookie.isNotEmpty) {
+              final refreshed = await _refreshSessionOnce();
+              if (refreshed) {
+                final req = err.requestOptions;
+                req.extra['_retriedAuth'] = true;
+                final newCookie = await _store.readSessionCookie();
+                if (newCookie != null && newCookie.isNotEmpty) {
+                  req.headers['Cookie'] = newCookie;
+                }
+                try {
+                  final retryRes = await _dio.fetch<dynamic>(req);
+                  handler.resolve(retryRes);
+                  return;
+                } catch (_) {
+                  // Fall through to original error
+                }
               }
-            }
-            for (final rawHeader in setCookies) {
-              final segments = rawHeader.split(';');
-              final pair = segments.first.trim();
-              final eq = pair.indexOf('=');
-              if (eq <= 0) continue;
-              final name = pair.substring(0, eq).trim();
-              final value = pair.substring(eq + 1).trim();
-              final attrs = segments.skip(1).map((s) => s.trim().toLowerCase());
-              final expired = attrs.any(
-                (a) => a == 'max-age=0' || a.startsWith('max-age=-'),
-              );
-              if (expired || value.isEmpty) {
-                jar.remove(name);
-              } else {
-                jar[name] = value;
-              }
-            }
-            final merged = jar.entries.map((e) => '${e.key}=${e.value}').join('; ');
-            if (merged.isEmpty) {
-              await _store.clearSessionCookie();
-            } else {
-              await _store.saveSessionCookie(merged);
             }
           }
-          handler.next(response);
+          handler.next(err);
         },
       ),
     );
@@ -74,7 +75,86 @@ class ApiClient {
   final Dio _dio;
   Dio get rawDio => _dio;
 
+  Future<bool>? _refreshFuture;
+
+  Future<void> _mergeSetCookies(List<String>? setCookies) async {
+    if (setCookies == null || setCookies.isEmpty) return;
+    final existingRaw = await _store.readSessionCookie() ?? '';
+    final jar = <String, String>{};
+    for (final part in existingRaw.split(';')) {
+      final eq = part.indexOf('=');
+      if (eq > 0) {
+        final k = part.substring(0, eq).trim();
+        final v = part.substring(eq + 1).trim();
+        if (k.isNotEmpty && v.isNotEmpty) jar[k] = v;
+      }
+    }
+    for (final rawHeader in setCookies) {
+      final segments = rawHeader.split(';');
+      final pair = segments.first.trim();
+      final eq = pair.indexOf('=');
+      if (eq <= 0) continue;
+      final name = pair.substring(0, eq).trim();
+      final value = pair.substring(eq + 1).trim();
+      final attrs = segments.skip(1).map((s) => s.trim().toLowerCase());
+      final expired = attrs.any(
+        (a) => a == 'max-age=0' || a.startsWith('max-age=-'),
+      );
+      if (expired || value.isEmpty) {
+        jar.remove(name);
+      } else {
+        jar[name] = value;
+      }
+    }
+    final merged = jar.entries.map((e) => '${e.key}=${e.value}').join('; ');
+    if (merged.isEmpty) {
+      await _store.clearSessionCookie();
+    } else {
+      await _store.saveSessionCookie(merged);
+    }
+  }
+
+  Future<bool> _refreshSessionOnce() {
+    if (_refreshFuture != null) return _refreshFuture!;
+    final future = () async {
+      try {
+        final res = await _dio.post<Map<String, dynamic>>('/api/auth/refresh');
+        return res.statusCode == 200;
+      } catch (_) {
+        return false;
+      } finally {
+        _refreshFuture = null;
+      }
+    }();
+    _refreshFuture = future;
+    return future;
+  }
+
+  bool isOfflineError(Object err) {
+    if (err is SocketException) return true;
+    if (err is DioException) {
+      if (err.type == DioExceptionType.connectionError ||
+          err.type == DioExceptionType.connectionTimeout ||
+          err.type == DioExceptionType.sendTimeout ||
+          err.type == DioExceptionType.receiveTimeout) {
+        return true;
+      }
+      if (err.error is SocketException) return true;
+      final msg = (err.message ?? '').toLowerCase();
+      if (msg.contains('failed host lookup') ||
+          msg.contains('network is unreachable') ||
+          msg.contains('connection refused') ||
+          msg.contains('socketexception')) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   String extractError(Object err, {String fallback = 'Terjadi kesalahan jaringan.'}) {
+    if (isOfflineError(err)) {
+      return 'Tidak ada koneksi internet. Sambungkan ke Wi-Fi atau data seluler lalu coba lagi.';
+    }
     if (err is DioException) {
       final data = err.response?.data;
       if (data is Map && data['error'] != null) {
@@ -164,6 +244,26 @@ class ApiClient {
     }
   }
 
+  Future<void> replyReview(String itemId, String reviewUserId, String reply) async {
+    final clean = reply.trim();
+    await _dio.post<void>(
+      '/api/items/${Uri.encodeComponent(itemId)}/reviews/reply',
+      data: {
+        'userId': reviewUserId.trim(),
+        'reply': clean,
+        'balasan': clean,
+      },
+    );
+  }
+
+  Future<AuthProvidersInfo> fetchAuthProviders() async {
+    try {
+      final res = await _dio.get<Map<String, dynamic>>('/api/auth/providers');
+      if (res.data != null) return AuthProvidersInfo.fromJson(res.data!);
+    } catch (_) {}
+    return const AuthProvidersInfo();
+  }
+
   Future<McidUser?> fetchMe() async {
     try {
       final res = await _dio.get<Map<String, dynamic>>('/api/auth/me');
@@ -175,14 +275,68 @@ class ApiClient {
     }
   }
 
-  Future<McidUser> login(String username, String password) async {
+  Future<LoginResult> loginWithChallenge(String username, String password) async {
     final res = await _dio.post<Map<String, dynamic>>(
       '/api/auth/login',
       data: {'username': username.trim(), 'password': password},
     );
+    final data = res.data ?? const {};
+    if (data['requires2fa'] == true) {
+      return LoginResult(
+        requires2fa: true,
+        pendingToken: (data['pendingToken'] ?? '').toString(),
+      );
+    }
+    if (data['requiresNewDeviceOtp'] == true) {
+      return LoginResult(
+        requiresNewDeviceOtp: true,
+        hasPasskey: data['hasPasskey'] == true,
+        pendingToken: (data['pendingToken'] ?? '').toString(),
+        deviceHint: (data['deviceHint'] ?? '').toString(),
+      );
+    }
+    final u = data['user'];
+    if (u is Map<String, dynamic>) {
+      return LoginResult(user: McidUser.fromJson(u));
+    }
+    throw Exception('Respons login tidak valid.');
+  }
+
+  Future<McidUser> login(String username, String password) async {
+    final r = await loginWithChallenge(username, password);
+    if (r.user != null) return r.user!;
+    throw Exception('Akun memerlukan verifikasi tambahan.');
+  }
+
+  Future<McidUser> verify2faLogin(
+    String pendingToken,
+    String code, {
+    bool isRecovery = false,
+  }) async {
+    final res = await _dio.post<Map<String, dynamic>>(
+      '/api/auth/2fa/verify-login',
+      data: {
+        'pendingToken': pendingToken.trim(),
+        'code': code.trim(),
+        'isRecovery': isRecovery,
+      },
+    );
     final u = res.data?['user'];
     if (u is Map<String, dynamic>) return McidUser.fromJson(u);
-    throw Exception('Respons login tidak valid.');
+    throw Exception('Respons verifikasi 2FA tidak valid.');
+  }
+
+  Future<McidUser> verifyNewDeviceOtp(String pendingToken, String code) async {
+    final res = await _dio.post<Map<String, dynamic>>(
+      '/api/auth/login/verify-device',
+      data: {
+        'pendingToken': pendingToken.trim(),
+        'code': code.trim(),
+      },
+    );
+    final u = res.data?['user'];
+    if (u is Map<String, dynamic>) return McidUser.fromJson(u);
+    throw Exception('Respons verifikasi perangkat tidak valid.');
   }
 
   Future<McidUser> register(String username, String password, String nama) async {
@@ -209,6 +363,38 @@ class ApiClient {
     } finally {
       await _store.clearSessionCookie();
     }
+  }
+
+  Future<List<SitePopup>> fetchPopups() async {
+    try {
+      final res = await _dio.get<Map<String, dynamic>>('/api/popups');
+      final list = res.data?['items'];
+      if (list is List) {
+        return list
+            .whereType<Map<String, dynamic>>()
+            .map(SitePopup.fromJson)
+            .where((p) => p.active && p.id.isNotEmpty)
+            .toList();
+      }
+    } catch (_) {}
+    return const [];
+  }
+
+  Future<Map<String, List<LeaderboardEntry>>> fetchLeaderboard() async {
+    final res = await _dio.get<Map<String, dynamic>>('/api/leaderboard');
+    final data = res.data ?? const {};
+    List<LeaderboardEntry> parseList(dynamic raw) {
+      if (raw is! List) return const [];
+      return raw
+          .whereType<Map<String, dynamic>>()
+          .map(LeaderboardEntry.fromJson)
+          .toList();
+    }
+
+    return {
+      'creators': parseList(data['creators'] ?? data['topCreators'] ?? data['items']),
+      'members': parseList(data['members'] ?? data['topMembers'] ?? data['users']),
+    };
   }
 
   Future<List<ChatMessage>> fetchMessages() async {
@@ -349,6 +535,26 @@ class ApiClient {
       if (res.data != null) return MaintenanceInfo.fromJson(res.data!);
     } catch (_) {}
     return const MaintenanceInfo();
+  }
+
+  Future<Map<String, dynamic>> fetchAdminUsersPage({
+    int page = 1,
+    int limit = 15,
+    String q = '',
+    String role = 'all',
+    String email = 'all',
+  }) async {
+    final res = await _dio.get<Map<String, dynamic>>(
+      '/api/users',
+      queryParameters: {
+        'page': page,
+        'limit': limit,
+        if (q.trim().isNotEmpty) 'q': q.trim(),
+        if (role != 'all') 'role': role,
+        if (email != 'all') 'email': email,
+      },
+    );
+    return res.data ?? const {'items': [], 'page': 1, 'totalPages': 1, 'total': 0};
   }
 
   Future<List<Map<String, dynamic>>> fetchSubmissions() async {

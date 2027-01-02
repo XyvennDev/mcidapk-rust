@@ -1,4 +1,3 @@
-import '../widgets/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -7,6 +6,7 @@ import '../core/rust_bridge.dart';
 import '../models/models.dart';
 import '../state/providers.dart';
 import '../widgets/item_card.dart';
+import '../widgets/offline_state.dart';
 import '../widgets/skeletons.dart';
 import 'item_detail_screen.dart';
 
@@ -35,7 +35,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
     final itemsAsync = ref.watch(itemsProvider);
 
     return Scaffold(
-      appBar: HeroBar(
+      appBar: AppBar(
         title: const Text('Jelajah'),
         actions: [
           IconButton(
@@ -117,7 +117,11 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
           Expanded(
             child: itemsAsync.when(
               loading: () => _grid ? const ExploreGridSkeleton() : const ListSkeleton(height: 88),
-              error: (_, _) => const Center(child: Text('Gagal memuat data katalog.')),
+              error: (e, _) => OfflineStateView(
+                isOffline: ref.read(apiClientProvider).isOfflineError(e),
+                message: ref.read(apiClientProvider).extractError(e),
+                onRetry: () => ref.invalidate(itemsProvider),
+              ),
               data: (items) {
                 final byId = {for (final it in items) it.id: it};
                 final rankedIds = RustCore.instance.rankItemIds(

@@ -1,4 +1,3 @@
-import '../widgets/ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +7,7 @@ import '../models/models.dart';
 import '../state/providers.dart';
 import '../widgets/auth_sheet.dart';
 import '../widgets/modern_icons.dart';
+import '../widgets/offline_state.dart';
 import '../widgets/skeletons.dart';
 import '../widgets/smart_image.dart';
 import '../widgets/user_badges.dart';
@@ -121,7 +121,7 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              NiceTile(
+              ListTile(
                 leading: const ModernIcon(ModernIconName.reply, size: 20),
                 title: Text('Balas ${m.username}'),
                 onTap: () {
@@ -133,7 +133,7 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
                   setState(() => _replyingTo = m);
                 },
               ),
-              NiceTile(
+              ListTile(
                 leading: const ModernIcon(ModernIconName.copy, size: 20),
                 title: const Text('Salin Teks Pesan'),
                 onTap: () {
@@ -145,7 +145,7 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
                 },
               ),
               if (canDelete)
-                NiceTile(
+                ListTile(
                   leading: Icon(
                     Icons.delete_outline_rounded,
                     size: 21,
@@ -285,7 +285,7 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
     final navSafeBottom = MediaQuery.of(context).padding.bottom;
 
     return Scaffold(
-      appBar: HeroBar(
+      appBar: AppBar(
         title: const Text('Komunitas'),
         actions: [
           IconButton(
@@ -293,8 +293,10 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
             onPressed: () {
               if (_tab == 0) {
                 ref.invalidate(chatMessagesProvider);
-              } else {
+              } else if (_tab == 1) {
                 ref.invalidate(requestsProvider);
+              } else {
+                ref.invalidate(leaderboardProvider);
               }
             },
             icon: const Icon(Icons.refresh_rounded),
@@ -323,6 +325,11 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
                   label: Text('Request'),
                   icon: Icon(Icons.lightbulb_outline_rounded, size: 17),
                 ),
+                ButtonSegment(
+                  value: 2,
+                  label: Text('Rank'),
+                  icon: Icon(Icons.emoji_events_outlined, size: 17),
+                ),
               ],
               selected: {_tab},
               onSelectionChanged: (s) => setState(() => _tab = s.first),
@@ -332,8 +339,10 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
             child: _tab == 0
                 ? ref.watch(chatMessagesProvider).when(
                       loading: () => const ListSkeleton(count: 6, height: 72),
-                      error: (e, _) => Center(
-                        child: Text(ref.read(apiClientProvider).extractError(e)),
+                      error: (e, _) => OfflineStateView(
+                        isOffline: ref.read(apiClientProvider).isOfflineError(e),
+                        message: ref.read(apiClientProvider).extractError(e),
+                        onRetry: () => ref.invalidate(chatMessagesProvider),
                       ),
                       data: (msgs) {
                         final uniqueSenders = msgs.map((e) => e.username.toLowerCase()).toSet().length;
@@ -615,11 +624,86 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
                         );
                       },
                     )
-                : ref.watch(requestsProvider).when(
-                      loading: () => const ListSkeleton(count: 6, height: 76),
-                      error: (e, _) => Center(
-                        child: Text(ref.read(apiClientProvider).extractError(e)),
-                      ),
+                : _tab == 2
+                    ? ref.watch(leaderboardProvider).when(
+                          loading: () => const ListSkeleton(count: 6, height: 72),
+                          error: (e, _) => OfflineStateView(
+                            isOffline: ref.read(apiClientProvider).isOfflineError(e),
+                            message: ref.read(apiClientProvider).extractError(e),
+                            onRetry: () => ref.invalidate(leaderboardProvider),
+                          ),
+                          data: (lb) {
+                            final entries = [
+                              ...(lb['creators'] ?? const <LeaderboardEntry>[]),
+                              if ((lb['creators'] ?? const []).isEmpty)
+                                ...(lb['members'] ?? const <LeaderboardEntry>[]),
+                            ];
+                            return RefreshIndicator(
+                              onRefresh: () async => ref.invalidate(leaderboardProvider),
+                              child: entries.isEmpty
+                                  ? ListView(
+                                      padding: const EdgeInsets.all(28),
+                                      children: const [
+                                        SizedBox(height: 60),
+                                        Icon(Icons.emoji_events_outlined, size: 44, color: Colors.grey),
+                                        SizedBox(height: 8),
+                                        Text('Belum ada data peringkat.', textAlign: TextAlign.center),
+                                      ],
+                                    )
+                                  : ListView.builder(
+                                      padding: EdgeInsets.fromLTRB(16, 4, 16, 112 + navSafeBottom),
+                                      itemCount: entries.length,
+                                      itemBuilder: (_, i) {
+                                        final e = entries[i];
+                                        final rank = i + 1;
+                                        final medalColor = rank == 1
+                                            ? const Color(0xFFF59E0B)
+                                            : rank == 2
+                                                ? const Color(0xFF94A3B8)
+                                                : rank == 3
+                                                    ? const Color(0xFFB45309)
+                                                    : cs.surfaceContainerHighest;
+                                        return Padding(
+                                          padding: const EdgeInsets.only(bottom: 10),
+                                          child: Card(
+                                            child: ListTile(
+                                              leading: CircleAvatar(
+                                                backgroundColor: medalColor,
+                                                foregroundColor: rank <= 3 ? Colors.white : cs.onSurface,
+                                                child: Text(
+                                                  '#$rank',
+                                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900),
+                                                ),
+                                              ),
+                                              title: Wrap(
+                                                crossAxisAlignment: WrapCrossAlignment.center,
+                                                spacing: 4,
+                                                children: [
+                                                  Text(e.displayName, style: const TextStyle(fontWeight: FontWeight.w800)),
+                                                  VerifiedCheck(badge: e.verifiedBadge, size: 14),
+                                                  RolePill(role: e.role),
+                                                ],
+                                              ),
+                                              subtitle: Text(
+                                                e.downloads > 0
+                                                    ? '${e.downloads} unduhan • ${e.itemsCount} karya'
+                                                    : 'Level ${e.level} • ${e.exp} EXP',
+                                              ),
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                            );
+                          },
+                        )
+                    : ref.watch(requestsProvider).when(
+                          loading: () => const ListSkeleton(count: 6, height: 76),
+                          error: (e, _) => OfflineStateView(
+                            isOffline: ref.read(apiClientProvider).isOfflineError(e),
+                            message: ref.read(apiClientProvider).extractError(e),
+                            onRetry: () => ref.invalidate(requestsProvider),
+                          ),
                       data: (reqs) => RefreshIndicator(
                         onRefresh: () async => ref.invalidate(requestsProvider),
                         child: ListView.builder(
@@ -630,7 +714,7 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
                             return Padding(
                               padding: const EdgeInsets.only(bottom: 10),
                               child: Card(
-                                child: NiceTile(
+                                child: ListTile(
                                   title: Text(
                                     r.judul,
                                     style: const TextStyle(fontWeight: FontWeight.w800),

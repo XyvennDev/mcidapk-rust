@@ -1,4 +1,3 @@
-import '../widgets/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -73,7 +72,7 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
     final rustActive = RustCore.instance.isAvailable;
 
     return Scaffold(
-      appBar: HeroBar(title: const Text('Tentang Aplikasi')),
+      appBar: AppBar(title: const Text('Tentang Aplikasi')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
         children: [
@@ -161,14 +160,14 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
           Card(
             child: Column(
               children: [
-                NiceTile(
+                ListTile(
                   leading: Icon(Icons.tag_rounded, color: cs.primary),
                   title: const Text('Versi Aplikasi'),
                   trailing: Text('v$_version',
                       style: const TextStyle(fontWeight: FontWeight.w700)),
                 ),
                 const Divider(height: 1),
-                NiceTile(
+                ListTile(
                   leading: Icon(Icons.verified_outlined, color: cs.primary),
                   title: const Text('Package ID'),
                   trailing: Text(
@@ -177,7 +176,7 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
                   ),
                 ),
                 const Divider(height: 1),
-                NiceTile(
+                ListTile(
                   leading: Icon(Icons.memory_rounded, color: cs.primary),
                   title: const Text('Rust Native Core'),
                   trailing: Text(
@@ -203,7 +202,7 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
           Card(
             child: Column(
               children: [
-                NiceTile(
+                ListTile(
                   leading: Icon(Icons.language_rounded, color: cs.primary),
                   title: const Text('Website Resmi'),
                   subtitle: const Text('hub.mcid.web.id'),
@@ -211,7 +210,7 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
                   onTap: () => _openUrl(AppConfig.apiBaseUrl),
                 ),
                 const Divider(height: 1),
-                NiceTile(
+                ListTile(
                   leading: Icon(Icons.download_for_offline_rounded, color: cs.primary),
                   title: const Text('Halaman Download APK'),
                   subtitle: const Text('hub.mcid.web.id/download'),
@@ -219,7 +218,7 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
                   onTap: () => _openUrl('${AppConfig.apiBaseUrl}/download'),
                 ),
                 const Divider(height: 1),
-                NiceTile(
+                ListTile(
                   leading: Icon(Icons.code_rounded, color: cs.primary),
                   title: const Text('Source Code Open-Source'),
                   subtitle: const Text('github.com/${AppConfig.githubRepo}'),

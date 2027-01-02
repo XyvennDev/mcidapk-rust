@@ -1,4 +1,3 @@
-import '../widgets/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -315,7 +314,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
             .contains(me.role.trim().toLowerCase());
     if (!canAccess) {
       return Scaffold(
-        appBar: HeroBar(title: const Text('Studio Kreator')),
+        appBar: AppBar(title: const Text('Studio Kreator')),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(28),
@@ -347,7 +346,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> {
         : rated.fold<double>(0, (acc, it) => acc + it.ratingAvg) / rated.length;
 
     return Scaffold(
-      appBar: HeroBar(
+      appBar: AppBar(
         title: const Text('Studio Kreator'),
         actions: [
           IconButton(

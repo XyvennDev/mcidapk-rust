@@ -1,4 +1,3 @@
-import '../widgets/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
@@ -204,7 +203,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final me = userAsync.value;
 
     return Scaffold(
-      appBar: HeroBar(
+      appBar: AppBar(
         title: const Text('Profil'),
         actions: [
           IconButton(
@@ -466,7 +465,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             child: Column(
               children: [
                 if (me != null && _canUseStudio(me.role)) ...[
-                  NiceTile(
+                  ListTile(
                     leading: ModernIcon(ModernIconName.studio, size: 22, color: cs.primary, active: true),
                     title: const Text('Studio Kreator'),
                     subtitle: const Text('Kelola, tambah & edit resource milikmu'),
@@ -477,7 +476,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ),
                   const Divider(height: 1),
                 ],
-                NiceTile(
+                ListTile(
                   leading: ModernIcon(ModernIconName.bookmark, size: 22, color: cs.primary),
                   title: const Text('Bookmark Tersimpan'),
                   subtitle: const Text('Daftar addon & resource favoritmu'),
@@ -493,7 +492,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   },
                 ),
                 const Divider(height: 1),
-                NiceTile(
+                ListTile(
                   leading: ModernIcon(ModernIconName.settings, size: 22, color: cs.primary),
                   title: const Text('Pengaturan'),
                   subtitle: const Text('Tema tampilan, cek update & tentang aplikasi'),
@@ -514,7 +513,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           Card(
             child: Column(
               children: [
-                NiceTile(
+                ListTile(
                   leading: ModernIcon(ModernIconName.web, size: 22, color: cs.primary),
                   title: const Text('Buka Website Mcid Hub'),
                   subtitle: const Text('hub.mcid.web.id'),
@@ -525,7 +524,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ),
                 ),
                 const Divider(height: 1),
-                NiceTile(
+                ListTile(
                   leading: ModernIcon(ModernIconName.share, size: 22, color: cs.primary),
                   title: const Text('Bagikan Aplikasi'),
                   subtitle: const Text('Ajak teman pakai Mcid Hub'),

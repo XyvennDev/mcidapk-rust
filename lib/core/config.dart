@@ -13,6 +13,7 @@ class AppConfig {
     'Addon',
     'Map',
     'Texture Pack',
+    'Resource Pack',
     'Skin',
     'Aplikasi',
     'Link',
@@ -40,7 +41,8 @@ class AppConfig {
       return false;
     }
     if (val.contains('mediafire.com')) return false;
-    return RegExp(r'\.(mcaddon|mcpack|mcworld|zip|apk)(\?|#|\$)', caseSensitive: false).hasMatch(val) ||
+    return val.contains('/dl/') ||
+        RegExp(r'\.(mcaddon|mcpack|mcworld|zip|apk)(\?|#|\$)', caseSensitive: false).hasMatch(val) ||
         val.contains('backblazeb2.com') ||
         val.contains('tigris.dev') ||
         val.contains('storage.dev') ||

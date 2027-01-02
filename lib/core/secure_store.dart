@@ -8,6 +8,7 @@ class SecureStore {
 
   static const _kSessionCookie = 'mcid_session_cookie';
   static const _kThemeMode = 'mcid_theme_mode';
+  static const _kPopupState = 'mcid_popup_dismiss_state';
 
   Future<String?> readSessionCookie() => _storage.read(key: _kSessionCookie);
   Future<void> saveSessionCookie(String cookie) =>
@@ -17,4 +18,8 @@ class SecureStore {
   Future<String?> readThemeMode() => _storage.read(key: _kThemeMode);
   Future<void> saveThemeMode(String mode) =>
       _storage.write(key: _kThemeMode, value: mode);
+
+  Future<String?> readPopupState() => _storage.read(key: _kPopupState);
+  Future<void> savePopupState(String rawJson) =>
+      _storage.write(key: _kPopupState, value: rawJson);
 }
