@@ -554,7 +554,7 @@ class ApiClient {
         if (email != 'all') 'email': email,
       },
     );
-    return res.data ?? const {'items': [], 'page': 1, 'totalPages': 1, 'total': 0};
+    return res.data ?? const <String, dynamic>{'items': <dynamic>[], 'page': 1, 'totalPages': 1, 'total': 0};
   }
 
   Future<List<Map<String, dynamic>>> fetchSubmissions() async {
